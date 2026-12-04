@@ -15,8 +15,10 @@ const tablesRoutes = require("./routes/tables.routes");
 const ordersRoutes = require("./routes/orders.routes");
 const financeRoutes = require("./routes/finance.routes");
 const operationsRoutes = require("./routes/operations.routes");
+const qrRoutes = require("./routes/qr.routes");
 
 const app = express();
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 5000;
 
 // Security & Middleware (CSP configured to allow Tailwind CDN, Lucide, Chart.js, Google Fonts & food imagery)
@@ -57,6 +59,7 @@ app.use("/api/v1/tables", tablesRoutes);
 app.use("/api/v1/orders", ordersRoutes);
 app.use("/api/v1", financeRoutes);
 app.use("/api/v1", operationsRoutes);
+app.use("/api/v1/qr", qrRoutes);
 
 // 3. API 404 Handler
 app.use("/api", (_req, res) => {

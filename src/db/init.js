@@ -33,6 +33,14 @@ async function initDatabase() {
     const schemaSql = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
     await client.query(schemaSql);
     console.log("✅ PostgreSQL schema applied successfully.");
+    await client.query(`
+      ALTER TABLE restaurants
+        ADD COLUMN IF NOT EXISTS bakong_account_id VARCHAR(120) DEFAULT 'kamong_bistro@aba',
+        ADD COLUMN IF NOT EXISTS khqr_merchant_name VARCHAR(60),
+        ADD COLUMN IF NOT EXISTS khqr_merchant_city VARCHAR(40) DEFAULT 'Phnom Penh',
+        ADD COLUMN IF NOT EXISTS khqr_currency VARCHAR(10) DEFAULT 'USD',
+        ADD COLUMN IF NOT EXISTS khr_exchange_rate INT DEFAULT 4100;
+    `);
 
     // Seed Subscription Plans
     const plansData = [
@@ -139,7 +147,7 @@ async function initDatabase() {
 
     // Demo Restaurant 1: Kamong Bistro (Pro Plan)
     const r1Res = await client.query(
-      `INSERT INTO restaurants (name, slug, tagline, description, phone, email, address, opening_hours, primary_color)
+      `INSERT INTO restaurants (name, slug, tagline, description, phone, email, address, opening_hours, primary_color, bakong_account_id, khqr_merchant_name, khqr_merchant_city, khqr_currency, khr_exchange_rate)
        VALUES (
          'Kamong Bistro',
          'kamong-bistro',
@@ -149,7 +157,7 @@ async function initDatabase() {
          'hello@kamongbistro.app',
          'Street 271, Sangkat Tuek Thla, Khan Sen Sok, Phnom Penh, Cambodia',
          'Daily 7:00 AM - 10:00 PM',
-         '#f97316'
+         '#f97316', 'kamong_bistro@aba', 'Kamong Bistro', 'Phnom Penh', 'USD', 4100
        ) RETURNING id`
     );
     const r1Id = r1Res.rows[0].id;
@@ -326,7 +334,7 @@ async function initDatabase() {
 
     // Demo Restaurant 2: Mekong Noodle House (Starter Plan — proves Multi-Tenant isolation!)
     const r2Res = await client.query(
-      `INSERT INTO restaurants (name, slug, tagline, description, phone, email, address, opening_hours, primary_color)
+      `INSERT INTO restaurants (name, slug, tagline, description, phone, email, address, opening_hours, primary_color, bakong_account_id, khqr_merchant_name, khqr_merchant_city, khqr_currency, khr_exchange_rate)
        VALUES (
          'Mekong Noodle House',
          'mekong-noodle',
@@ -336,7 +344,7 @@ async function initDatabase() {
          'hello@mekongnoodle.app',
          'Sisowath Quay, Daun Penh, Phnom Penh, Cambodia',
          'Daily 6:30 AM - 9:00 PM',
-         '#0ea5e9'
+         '#0ea5e9', 'mekong_noodle@aba', 'Mekong Noodle House', 'Phnom Penh', 'USD', 4100
        ) RETURNING id`
     );
     const r2Id = r2Res.rows[0].id;

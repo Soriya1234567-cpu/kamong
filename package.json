@@ -1,15 +1,16 @@
 {
   "name": "kamong-saas-restaurant",
-  "version": "2.0.0",
-  "description": "Kamong (កម្ម៉ង់) — Full-Stack Multi-Tenant Restaurant Ordering, Kitchen, Cashier, Finance & SaaS Subscription Platform",
+  "version": "2.1.0",
+  "description": "Kamong (កម្ម៉ង់) — Full-Stack Multi-Tenant Restaurant Ordering, Kitchen, Cashier, Finance, Real QR & Bakong KHQR SaaS Platform",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "db:init": "node src/db/init.js",
+    "db:migrate": "node src/db/migrate.js",
     "db:reset": "node src/db/init.js --reset"
   },
-  "keywords": ["restaurant", "saas", "postgresql", "express", "qr-menu", "pos", "kamong"],
+  "keywords": ["restaurant", "saas", "postgresql", "express", "qr-menu", "khqr", "bakong", "pos", "kamong"],
   "author": "Mut Soriya & Chit Ta (WEP A 2027)",
   "license": "MIT",
   "dependencies": {
@@ -20,7 +21,8 @@
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
-    "pg": "^8.12.0"
+    "pg": "^8.12.0",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "nodemon": "^3.1.4"

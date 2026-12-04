@@ -7,20 +7,23 @@
     restaurant: null,
     menu: [],
     tables: [],
+    tableQrBatch: [],
     plans: [],
     category: "all",
     search: "",
     orderType: "dine_in",
     selectedTable: "",
-    cart: [], // { menuItemId, name, price, quantity, notes }
+    cart: [],
     activeView: "home",
     trackerOrderNumber: "",
     trackerInterval: null,
     onboardingPlan: null,
-    onboardingPayMethod: "khqr"
+    onboardingPayMethod: "khqr",
+    onboardingCurrency: "USD",
+    onboardingKhqrString: "",
+    html5Scanner: null
   };
 
-  // ==================== NAVIGATION & VIEWS ====================
   const VIEWS = [
     "home",
     "menu",
@@ -32,6 +35,16 @@
     "contact"
   ];
 
+  function getOrigin() {
+    return window.location.origin;
+  }
+
+  function formatKhqrAmount(amount, currency) {
+    if (currency === "KHR") return `${Number(amount || 0).toLocaleString()} KHR`;
+    return money(amount);
+  }
+
+  // ==================== NAVIGATION & VIEWS ====================
   function showView(viewName, updateHash = true) {
     if (!VIEWS.includes(viewName)) viewName = "home";
     state.activeView = viewName;
@@ -41,7 +54,6 @@
       if (el) el.classList.toggle("hidden", v !== viewName);
     });
 
-    // Highlight active nav links
     document.querySelectorAll(".nav-link").forEach((btn) => {
       const target = btn.getAttribute("data-nav");
       const isServiceActive = viewName.startsWith("service-") && btn.id === "servicesDropdownBtn";
@@ -50,7 +62,6 @@
       btn.classList.toggle("text-orange-600", active);
     });
 
-    // Close mobile nav & dropdown
     document.getElementById("mobileNavPanel")?.classList.add("hidden");
     document.getElementById("servicesDropdown")?.classList.remove("open");
 
@@ -99,15 +110,18 @@
 
   async function loadRestaurantBundle() {
     try {
-      const [restRes, menuRes, tableRes] = await Promise.all([
-        request(`/restaurants/public/${encodeURIComponent(state.currentSlug)}`, { skipAuth: true }),
-        request(`/menu?restaurant=${encodeURIComponent(state.currentSlug)}`, { skipAuth: true }),
-        request(`/tables/public?restaurant=${encodeURIComponent(state.currentSlug)}`, { skipAuth: true })
+      const baseParam = encodeURIComponent(getOrigin());
+      const slugParam = encodeURIComponent(state.currentSlug);
+      const [restRes, menuRes, qrBatchRes] = await Promise.all([
+        request(`/restaurants/public/${slugParam}`, { skipAuth: true }),
+        request(`/menu?restaurant=${slugParam}`, { skipAuth: true }),
+        request(`/qr/tables/batch?restaurant=${slugParam}&baseUrl=${baseParam}`, { skipAuth: true })
       ]);
 
       state.restaurant = restRes.data;
       state.menu = menuRes.data || [];
-      state.tables = tableRes.data || [];
+      state.tableQrBatch = qrBatchRes.data?.tables || [];
+      state.tables = state.tableQrBatch;
 
       renderRestaurantDetails();
       renderTableControls();
@@ -250,10 +264,14 @@
       .join("");
   }
 
+  // Real Scannable Table QR Cards on Services -> Dine-In QR Ordering
   function renderPublicQrGrid() {
     const grid = document.getElementById("publicTableQrGrid");
     if (!grid) return;
-    grid.innerHTML = state.tables
+    const baseParam = encodeURIComponent(getOrigin());
+    const slugParam = encodeURIComponent(state.currentSlug);
+
+    grid.innerHTML = state.tableQrBatch
       .map(
         (t) => `
       <div class="kamong-card bg-white rounded-3xl border border-orange-100 p-5 text-center space-y-3">
@@ -261,26 +279,21 @@
           <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">${t.seats} Seats</span>
           <span class="px-2.5 py-1 rounded-full ${t.status === "available" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"} capitalize">${escapeHtml(t.status)}</span>
         </div>
-        <div class="w-24 h-24 mx-auto rounded-2xl bg-slate-900 p-2.5 grid grid-cols-4 gap-1">
-          <div class="bg-white rounded-sm col-span-2 row-span-2"></div>
-          <div class="bg-orange-400 rounded-sm"></div>
-          <div class="bg-white rounded-sm"></div>
-          <div class="bg-white rounded-sm"></div>
-          <div class="bg-white rounded-sm"></div>
-          <div class="bg-white rounded-sm"></div>
-          <div class="bg-orange-400 rounded-sm col-span-2"></div>
-          <div class="bg-white rounded-sm"></div>
-          <div class="bg-white rounded-sm col-span-2"></div>
-          <div class="bg-white rounded-sm"></div>
-          <div class="bg-orange-500 rounded-sm"></div>
+        <div class="w-40 h-40 mx-auto rounded-2xl bg-white border-2 border-slate-100 p-2 shadow-inner flex items-center justify-center">
+          <img src="${t.qrDataUrl}" alt="QR Code Table ${escapeHtml(t.tableNumber)}" class="w-full h-full object-contain rounded-lg" />
         </div>
         <div>
           <div class="text-lg font-black text-slate-900">Table ${escapeHtml(t.tableNumber)}</div>
-          <div class="text-[11px] font-mono text-slate-400">?restaurant=${escapeHtml(state.currentSlug)}&table=${escapeHtml(t.tableNumber)}</div>
+          <div class="text-[10px] font-mono text-slate-400 truncate" title="${escapeHtml(t.url)}">${escapeHtml(t.url)}</div>
         </div>
-        <button data-scan-table="${escapeHtml(t.tableNumber)}" class="w-full py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold transition">
-          Simulate QR Scan →
-        </button>
+        <div class="flex gap-2">
+          <button data-scan-table="${escapeHtml(t.tableNumber)}" class="flex-1 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold transition">
+            Open Menu →
+          </button>
+          <a href="/api/v1/qr/table?restaurant=${slugParam}&table=${encodeURIComponent(t.tableNumber)}&baseUrl=${baseParam}&download=true" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold" title="Download PNG QR">
+            PNG ↓
+          </a>
+        </div>
       </div>`
       )
       .join("");
@@ -439,7 +452,6 @@
       document.getElementById("cartDrawerBackdrop").classList.add("hidden");
       toast(`Order ${order.orderNumber} sent to kitchen!`, "success");
 
-      // Open Live Order Tracker automatically!
       openTracker(order.orderNumber);
     } catch (err) {
       toast(err.message, "error");
@@ -449,7 +461,7 @@
     }
   }
 
-  // ==================== LIVE ORDER TRACKER ====================
+  // ==================== LIVE ORDER TRACKER (WITH REAL SCANNABLE QR CODE) ====================
   function openTracker(orderNumber = "") {
     const modal = document.getElementById("trackerModal");
     modal.classList.remove("hidden");
@@ -474,17 +486,32 @@
     const box = document.getElementById("trackerResultBox");
     if (!orderNumber) return;
     state.trackerOrderNumber = orderNumber.trim();
+    let cachedQrDataUrl = "";
 
     const load = async () => {
       try {
-        const res = await request(`/orders/track/${encodeURIComponent(state.trackerOrderNumber)}`, { skipAuth: true });
-        const o = res.data;
+        const reqs = [
+          request(`/orders/track/${encodeURIComponent(state.trackerOrderNumber)}`, { skipAuth: true })
+        ];
+        if (!cachedQrDataUrl) {
+          reqs.push(
+            request(
+              `/qr/order/${encodeURIComponent(state.trackerOrderNumber)}?baseUrl=${encodeURIComponent(getOrigin())}`,
+              { skipAuth: true }
+            ).catch(() => null)
+          );
+        }
+
+        const [orderRes, qrRes] = await Promise.all(reqs);
+        if (qrRes?.data?.qrDataUrl) cachedQrDataUrl = qrRes.data.qrDataUrl;
+
+        const o = orderRes.data;
         const steps = ["pending", "cooking", "ready", "served", "paid"];
         const currentIdx = steps.indexOf(o.status);
 
         box.innerHTML = `
           <div class="space-y-4">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-3">
               <div>
                 <div class="font-mono font-black text-base text-slate-900">${escapeHtml(o.orderNumber)}</div>
                 <div class="text-xs text-slate-500">${escapeHtml(o.restaurantName)} • ${o.orderType === "dine_in" ? `Table ${escapeHtml(o.tableNumber)}` : "Takeaway"}</div>
@@ -523,6 +550,19 @@
                 <span class="text-orange-600">${money(o.totalAmount)}</span>
               </div>
             </div>
+
+            ${
+              cachedQrDataUrl
+                ? `<div class="bg-white rounded-2xl border border-slate-200 p-3 flex items-center gap-3">
+                    <img src="${cachedQrDataUrl}" alt="Order Tracker QR" class="w-20 h-20 rounded-xl border border-slate-100 shrink-0" />
+                    <div class="text-xs space-y-1">
+                      <div class="font-extrabold text-slate-900">Scan to Track on Mobile</div>
+                      <div class="text-slate-500">Scan this QR code anytime to open live kitchen updates for <strong>${escapeHtml(o.orderNumber)}</strong>.</div>
+                    </div>
+                  </div>`
+                : ""
+            }
+
             <div class="text-[11px] text-slate-400 text-center">Auto-refreshing live status every 6 seconds...</div>
           </div>
         `;
@@ -536,11 +576,125 @@
     state.trackerInterval = setInterval(load, 6000);
   }
 
-  // ==================== SAAS ONBOARDING & SUBSCRIPTION CHECKOUT ====================
+  // ==================== IN-APP CAMERA QR SCANNER ====================
+  async function openQrScanner() {
+    const modal = document.getElementById("qrScannerModal");
+    const statusEl = document.getElementById("qrScannerStatus");
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+
+    const isSecure = window.isSecureContext || ["localhost", "127.0.0.1"].includes(window.location.hostname);
+    if (!isSecure) {
+      statusEl.innerHTML = `
+        <div class="space-y-1.5">
+          <div class="font-extrabold text-amber-700">HTTPS Required for In-Browser Camera</div>
+          <div>Browsers block webcam access on plain HTTP (<code class="font-mono">${escapeHtml(window.location.origin)}</code>). You can still scan any Kamong Table QR directly using your <strong>native phone camera app</strong>—or enable HTTPS with DuckDNS to unlock the in-app scanner!</div>
+        </div>`;
+      return;
+    }
+
+    if (typeof window.Html5Qrcode === "undefined") {
+      statusEl.textContent = "QR scanner library failed to load. Please use your phone's built-in camera app.";
+      return;
+    }
+
+    statusEl.textContent = "Requesting camera access... point at any Kamong QR code.";
+    try {
+      state.html5Scanner = new window.Html5Qrcode("qrScannerReader");
+      await state.html5Scanner.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        async (decodedText) => {
+          await closeQrScanner();
+          handleScannedQrText(decodedText);
+        },
+        () => {}
+      );
+      statusEl.textContent = "Camera live — hold a Kamong Table QR or Order Tracker QR inside the box.";
+    } catch (err) {
+      statusEl.innerHTML = `<span class="text-rose-600 font-bold">Camera unavailable:</span> ${escapeHtml(err?.message || err)}. Use your phone's native camera app to scan any Kamong QR code.`;
+    }
+  }
+
+  async function closeQrScanner() {
+    const modal = document.getElementById("qrScannerModal");
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+    if (state.html5Scanner) {
+      try {
+        await state.html5Scanner.stop();
+        state.html5Scanner.clear();
+      } catch (_e) {}
+      state.html5Scanner = null;
+    }
+  }
+
+  async function handleScannedQrText(text) {
+    try {
+      const parsed = new URL(text);
+      const rest = parsed.searchParams.get("restaurant");
+      const table = parsed.searchParams.get("table");
+      const track = parsed.searchParams.get("track");
+
+      if (rest && rest !== state.currentSlug) {
+        state.currentSlug = rest.toLowerCase();
+        await loadRestaurantBundle();
+      }
+      if (track) {
+        toast(`Tracking order ${track}`, "success");
+        openTracker(track);
+        return;
+      }
+      if (table) {
+        state.orderType = "dine_in";
+        state.selectedTable = table.toUpperCase();
+        setOrderModeUI("dine_in");
+        renderTableControls();
+        showTableBanner(state.selectedTable);
+        showView("menu");
+        toast(`Scanned Table ${state.selectedTable} QR!`, "success");
+        return;
+      }
+      window.location.href = text;
+    } catch (_e) {
+      toast(`Scanned: ${text}`, "info");
+    }
+  }
+
+  // ==================== SAAS ONBOARDING + REAL BAKONG KHQR ====================
+  async function loadOnboardingKhqr() {
+    const plan = state.onboardingPlan;
+    if (!plan) return;
+    const imgWrap = document.getElementById("onboardKhqrImgWrap");
+    imgWrap.innerHTML = `<span class="text-xs text-slate-400 font-bold">Generating Bakong KHQR...</span>`;
+
+    try {
+      const res = await request("/qr/khqr/subscription", {
+        method: "POST",
+        skipAuth: true,
+        body: {
+          planCode: plan.code,
+          billingMonths: 1,
+          currency: state.onboardingCurrency
+        }
+      });
+      const khqr = res.data;
+      state.onboardingKhqrString = khqr.qrString;
+      document.getElementById("onboardMerchantLabel").textContent = `${khqr.merchantName} (${khqr.merchantCity})`;
+      document.getElementById("checkoutAmountDisplay").textContent = formatKhqrAmount(khqr.amount, khqr.currency);
+      document.getElementById("onboardBakongIdLabel").textContent = `Bakong ID: ${khqr.bakongAccountId} • Ref: ${khqr.billRef}`;
+      imgWrap.innerHTML = `<img src="${khqr.qrDataUrl}" alt="Bakong KHQR Code" class="w-full h-full object-contain rounded-xl" />`;
+    } catch (err) {
+      imgWrap.innerHTML = `<span class="text-xs text-rose-600 font-bold">${escapeHtml(err.message)}</span>`;
+    }
+  }
+
   function openOnboarding(planCode) {
     const plan = state.plans.find((p) => p.code === planCode) || state.plans[1] || state.plans[0];
     if (!plan) return;
     state.onboardingPlan = plan;
+    state.onboardingPayMethod = "khqr";
+    state.onboardingCurrency = "USD";
     document.getElementById("onboardSelectedPlanLabel").textContent = `${plan.name} (${money(plan.priceMonthly)}/mo)`;
     document.getElementById("checkoutAmountDisplay").textContent = money(plan.priceMonthly);
     document.getElementById("onboardStep1Form").classList.remove("hidden");
@@ -560,7 +714,6 @@
 
   // ==================== EVENT WIRING ====================
   function bindEvents() {
-    // Global click delegation
     document.addEventListener("click", (e) => {
       const navBtn = e.target.closest("[data-nav]");
       if (navBtn) {
@@ -588,7 +741,7 @@
         renderTableControls();
         showTableBanner(tbl);
         showView("menu");
-        toast(`Scanned Table ${tbl} QR!`, "success");
+        toast(`Connected to Table ${tbl}!`, "success");
         return;
       }
 
@@ -625,10 +778,25 @@
           b.classList.toggle("border-slate-200", !active);
           b.classList.toggle("bg-white", !active);
         });
+        document.getElementById("khqrPreviewCard")?.classList.toggle("hidden", state.onboardingPayMethod !== "khqr");
+        document.getElementById("cardPreviewBox")?.classList.toggle("hidden", state.onboardingPayMethod === "khqr");
+        if (state.onboardingPayMethod === "khqr") loadOnboardingKhqr();
+        return;
+      }
+
+      const currBtn = e.target.closest(".onboard-curr-btn");
+      if (currBtn) {
+        state.onboardingCurrency = currBtn.getAttribute("data-onboard-curr");
+        document.querySelectorAll(".onboard-curr-btn").forEach((b) => {
+          const active = b === currBtn;
+          b.className = active
+            ? "onboard-curr-btn px-2 py-0.5 rounded bg-white text-rose-600"
+            : "onboard-curr-btn px-2 py-0.5 rounded text-white";
+        });
+        loadOnboardingKhqr();
       }
     });
 
-    // Cart note editing
     document.addEventListener("input", (e) => {
       const noteEl = e.target.closest("[data-cart-note]");
       if (noteEl) {
@@ -637,18 +805,15 @@
       }
     });
 
-    // Services Dropdown click toggle (for touch/mobile tablets)
     document.getElementById("servicesDropdownBtn")?.addEventListener("click", (e) => {
       e.stopPropagation();
       document.getElementById("servicesDropdown").classList.toggle("open");
     });
 
-    // Mobile Menu Toggle
     document.getElementById("mobileMenuToggle")?.addEventListener("click", () => {
       document.getElementById("mobileNavPanel").classList.toggle("hidden");
     });
 
-    // Restaurant Switchers
     ["restaurantSwitcher", "mobileRestaurantSwitcher"].forEach((id) => {
       document.getElementById(id)?.addEventListener("change", async (e) => {
         state.currentSlug = e.target.value;
@@ -662,7 +827,6 @@
       });
     });
 
-    // Order Mode toggles
     document.getElementById("modeDineInBtn")?.addEventListener("click", () => setOrderModeUI("dine_in"));
     document.getElementById("modeTakeawayBtn")?.addEventListener("click", () => setOrderModeUI("takeaway"));
     document.getElementById("startTakeawayBtn")?.addEventListener("click", () => {
@@ -675,7 +839,6 @@
       updateCartContextLabel();
     });
 
-    // Menu Category Pills
     document.querySelectorAll(".cat-pill").forEach((pill) => {
       pill.addEventListener("click", () => {
         state.category = pill.getAttribute("data-cat");
@@ -696,7 +859,7 @@
       renderMenuGrid();
     });
 
-    // Cart Drawer open/close
+    // Cart Drawer
     document.getElementById("openCartBtn")?.addEventListener("click", () => {
       renderCart();
       document.getElementById("cartDrawerBackdrop").classList.remove("hidden");
@@ -706,18 +869,33 @@
     });
     document.getElementById("submitOrderBtn")?.addEventListener("click", submitOrder);
 
-    // Tracker modal
+    // Tracker Modal
     document.getElementById("openTrackerBtn")?.addEventListener("click", () => openTracker());
     document.getElementById("closeTrackerBtn")?.addEventListener("click", closeTracker);
     document.getElementById("trackerSearchBtn")?.addEventListener("click", () => {
       fetchTrackedOrder(document.getElementById("trackerOrderInput").value);
     });
 
+    // Camera Scanner Modal
+    document.getElementById("openQrScannerBtn")?.addEventListener("click", openQrScanner);
+    document.getElementById("dineInScanCameraBtn")?.addEventListener("click", openQrScanner);
+    document.getElementById("closeQrScannerBtn")?.addEventListener("click", closeQrScanner);
+
+    // Copy Onboarding KHQR Payload
+    document.getElementById("copyOnboardKhqrBtn")?.addEventListener("click", async () => {
+      if (!state.onboardingKhqrString) return;
+      try {
+        await navigator.clipboard.writeText(state.onboardingKhqrString);
+        toast("KHQR EMVCo payload copied!", "success");
+      } catch (_e) {
+        toast("Copy blocked by browser", "warning");
+      }
+    });
+
     // Reservation Form
     document.getElementById("reservationForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const fd = new FormData(e.target);
-      const body = Object.fromEntries(fd.entries());
+      const body = Object.fromEntries(new FormData(e.target).entries());
       try {
         const res = await request(`/reservations?restaurant=${encodeURIComponent(state.currentSlug)}`, {
           method: "POST",
@@ -734,8 +912,7 @@
     // Contact Form
     document.getElementById("contactForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const fd = new FormData(e.target);
-      const body = Object.fromEntries(fd.entries());
+      const body = Object.fromEntries(new FormData(e.target).entries());
       try {
         const res = await request(`/contact?restaurant=${encodeURIComponent(state.currentSlug)}`, {
           method: "POST",
@@ -762,15 +939,16 @@
         });
         setToken(res.data.token);
         setStoredUser(res.data.user);
-        toast("Restaurant account created! Complete payment to unlock dashboard.", "success");
+        toast("Restaurant account created! Scan the KHQR code to activate.", "success");
         document.getElementById("onboardStep1Form").classList.add("hidden");
         document.getElementById("onboardStep2Box").classList.remove("hidden");
+        await loadOnboardingKhqr();
       } catch (err) {
         toast(err.message, "error");
       }
     });
 
-    // Onboarding Step 2 -> Simulated Subscription Checkout
+    // Onboarding Step 2 -> Confirm Subscription Payment
     document.getElementById("confirmSubscriptionPayBtn")?.addEventListener("click", async () => {
       const btn = document.getElementById("confirmSubscriptionPayBtn");
       btn.disabled = true;
@@ -784,7 +962,7 @@
             billingMonths: 1
           }
         });
-        toast(res.message || "Subscription Activated! Redirecting to your Staff Dashboard...", "success");
+        toast(res.message || "Subscription Activated! Redirecting to Staff Dashboard...", "success");
         setTimeout(() => {
           window.location.href = "/dashboard.html";
         }, 1000);
@@ -834,7 +1012,6 @@
       showTableBanner(state.selectedTable);
     }
 
-    // Set default date on reservation form to tomorrow
     const dateInput = document.querySelector('#reservationForm input[name="reservationDate"]');
     if (dateInput) {
       const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
@@ -853,6 +1030,12 @@
     } else {
       showView(hashView || "home", false);
     }
+
+    // If customer scanned an Order Tracker QR code (?track=KMG-...)
+    if (params.get("track")) {
+      openTracker(params.get("track"));
+    }
+
     if (window.lucide) window.lucide.createIcons();
   }
 

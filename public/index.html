@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body class="min-h-screen flex flex-col">
@@ -102,6 +103,10 @@
 
         <!-- Right Actions -->
         <div class="flex items-center gap-2">
+          <button id="openQrScannerBtn" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-orange-200 bg-orange-50 text-xs font-bold text-orange-700 hover:bg-orange-100 transition">
+            <i data-lucide="scan-line" class="w-4 h-4"></i>
+            <span>Scan QR</span>
+          </button>
           <button id="openTrackerBtn" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition">
             <i data-lucide="radar" class="w-4 h-4 text-emerald-600"></i>
             <span>Track Order</span>
@@ -374,8 +379,16 @@
       </div>
 
       <div>
-        <h2 class="text-xl font-extrabold text-slate-900 mb-2">Interactive Table QR Stations (Click any table to test QR Ordering)</h2>
-        <p class="text-sm text-slate-500 mb-5">Select a table below to simulate scanning its QR code on your phone.</p>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900">Real Scannable Table QR Stations</h2>
+            <p class="text-sm text-slate-500">Point your phone camera at any QR code below to open that table's live menu, or tap Open Menu directly.</p>
+          </div>
+          <button id="dineInScanCameraBtn" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-extrabold inline-flex items-center gap-2 transition">
+            <i data-lucide="camera" class="w-4 h-4"></i>
+            <span>Scan Table QR with Camera</span>
+          </button>
+        </div>
         <div id="publicTableQrGrid" class="grid sm:grid-cols-2 md:grid-cols-4 gap-4"></div>
       </div>
     </section>
@@ -763,23 +776,54 @@
           </button>
         </div>
 
-        <div id="khqrPreviewCard" class="rounded-2xl border border-slate-200 overflow-hidden text-center">
-          <div class="bg-rose-600 text-white py-2 font-black text-sm tracking-widest">KHQR • KAMONG SAAS</div>
-          <div class="p-4 bg-white space-y-2">
-            <div class="w-32 h-32 mx-auto rounded-xl bg-slate-900 p-2 grid grid-cols-5 gap-1">
-              <div class="bg-white rounded-sm col-span-2 row-span-2"></div><div class="bg-slate-900"></div><div class="bg-white rounded-sm col-span-2 row-span-2"></div>
-              <div class="bg-white"></div><div class="bg-orange-500 col-span-3"></div><div class="bg-white"></div>
-              <div class="bg-white rounded-sm col-span-2 row-span-2"></div><div class="bg-white"></div><div class="bg-white"></div><div class="bg-slate-900"></div>
-              <div class="bg-slate-900"></div><div class="bg-white col-span-2"></div>
+        <div id="khqrPreviewCard" class="rounded-3xl border border-slate-200 overflow-hidden text-center shadow-sm">
+          <div class="khqr-red text-white py-2.5 px-4 flex items-center justify-between">
+            <span class="font-black text-sm tracking-widest">KHQR</span>
+            <div class="inline-flex rounded-lg bg-black/20 p-0.5 text-[11px] font-extrabold">
+              <button type="button" data-onboard-curr="USD" class="onboard-curr-btn px-2 py-0.5 rounded bg-white text-rose-600">USD</button>
+              <button type="button" data-onboard-curr="KHR" class="onboard-curr-btn px-2 py-0.5 rounded text-white">KHR</button>
             </div>
-            <div class="text-lg font-black text-slate-900" id="checkoutAmountDisplay">$49.00</div>
-            <div class="text-xs text-slate-500">Demo Payment Simulator — click below to confirm instant payment</div>
           </div>
+          <div class="p-4 bg-white space-y-2">
+            <div class="text-xs font-bold text-slate-500" id="onboardMerchantLabel">Kamong SaaS Platform</div>
+            <div class="text-2xl font-black text-slate-900" id="checkoutAmountDisplay">$49.00</div>
+            <div id="onboardKhqrImgWrap" class="w-48 h-48 mx-auto rounded-2xl border border-slate-200 p-2 bg-white flex items-center justify-center">
+              <span class="text-xs text-slate-400 font-bold">Generating Bakong KHQR...</span>
+            </div>
+            <div class="text-[11px] font-mono text-slate-500" id="onboardBakongIdLabel">Bakong ID: loading...</div>
+            <div class="flex items-center justify-center gap-2 pt-1">
+              <button type="button" id="copyOnboardKhqrBtn" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700">Copy KHQR String</button>
+              <span class="text-[11px] text-emerald-700 font-bold">Scan with Bakong / ABA / ACLEDA</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="cardPreviewBox" class="hidden rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 space-y-1">
+          <div class="font-extrabold text-slate-900">Card Payment Demo Mode</div>
+          <div>Click confirm below to activate your subscription immediately via simulated Visa/Mastercard.</div>
         </div>
 
         <button id="confirmSubscriptionPayBtn" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-lg">
           Confirm Payment & Activate Subscription
         </button>
+      </div>
+    </div>
+  </div>
+
+  
+  <!-- ==================== CAMERA QR SCANNER MODAL ==================== -->
+  <div id="qrScannerModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">Scan Table or Order QR</h2>
+          <p class="text-xs text-slate-500">Point your camera at a Kamong Table QR or Order Tracker QR</p>
+        </div>
+        <button id="closeQrScannerBtn" class="p-2 rounded-xl hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="qrScannerReader" class="w-full rounded-2xl overflow-hidden bg-slate-900 min-h-[240px]"></div>
+      <div id="qrScannerStatus" class="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-2xl p-3">
+        Initializing camera...
       </div>
     </div>
   </div>

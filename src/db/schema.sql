@@ -34,6 +34,11 @@ CREATE TABLE IF NOT EXISTS restaurants (
     opening_hours VARCHAR(160) DEFAULT 'Daily 7:00 AM - 10:00 PM',
     logo_url TEXT,
     primary_color VARCHAR(20) DEFAULT '#f97316',
+    bakong_account_id VARCHAR(120) DEFAULT 'kamong_bistro@aba',
+    khqr_merchant_name VARCHAR(60),
+    khqr_merchant_city VARCHAR(40) DEFAULT 'Phnom Penh',
+    khqr_currency VARCHAR(10) NOT NULL DEFAULT 'USD' CHECK (khqr_currency IN ('USD', 'KHR')),
+    khr_exchange_rate INT NOT NULL DEFAULT 4100 CHECK (khr_exchange_rate > 0),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

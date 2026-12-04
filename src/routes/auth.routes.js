@@ -68,8 +68,8 @@ router.post("/register-restaurant", async (req, res, next) => {
       }
 
       const restRes = await client.query(
-        `INSERT INTO restaurants (name, slug, tagline, description, phone, email, address)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO restaurants (name, slug, tagline, description, phone, email, address, bakong_account_id, khqr_merchant_name)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING *`,
         [
           restaurantName.trim(),
@@ -78,7 +78,9 @@ router.post("/register-restaurant", async (req, res, next) => {
           `Welcome to ${restaurantName.trim()} — powered by Kamong.`,
           (phone || "+855 12 000 000").trim(),
           normalizedEmail,
-          (address || "Phnom Penh, Cambodia").trim()
+          (address || "Phnom Penh, Cambodia").trim(),
+          `${slug.replace(/-/g, "_")}@aba`,
+          restaurantName.trim().slice(0, 25)
         ]
       );
       const restaurant = restRes.rows[0];
@@ -204,7 +206,7 @@ router.get("/me", authenticate, async (req, res, next) => {
 
     if (req.user.restaurantId) {
       const rRes = await pool.query(
-        `SELECT id, name, slug, tagline, description, phone, email, address, opening_hours, primary_color, is_active
+        `SELECT id, name, slug, tagline, description, phone, email, address, opening_hours, primary_color, bakong_account_id, khqr_merchant_name, khqr_merchant_city, khqr_currency, khr_exchange_rate, is_active
          FROM restaurants WHERE id = $1`,
         [req.user.restaurantId]
       );

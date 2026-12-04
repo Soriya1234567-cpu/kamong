@@ -168,7 +168,7 @@
   </div>
 
   <!-- ==================== CHECKOUT / RECEIPT MODAL ==================== -->
-  <div id="posCheckoutModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center p-4">
+  <div id="posCheckoutModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
       <div class="flex items-center justify-between">
         <h2 class="text-lg font-extrabold text-slate-900">Settle Payment & Free Table</h2>
@@ -186,6 +186,38 @@
         <button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-slate-900 text-white font-extrabold text-xs">Print Receipt</button>
         <button id="closeReceiptBtn" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">Close</button>
       </div>
+    </div>
+  </div>
+
+  
+  <!-- ==================== PRINTABLE TABLE QR CARDS MODAL ==================== -->
+  <div id="qrSheetModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-5xl w-full p-6 shadow-2xl space-y-5 my-8 max-h-[90vh] flex flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">Printable Table QR Tent Cards</h2>
+          <p class="text-xs text-slate-500">Print and place these real scannable QR cards on your restaurant tables.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="triggerPrintQrSheetBtn" class="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold">🖨️ Print All Cards</button>
+          <button id="closeQrSheetBtn" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Close</button>
+        </div>
+      </div>
+      <div id="qrSheetPrintArea" class="overflow-y-auto grid sm:grid-cols-2 lg:grid-cols-3 gap-5 p-1"></div>
+    </div>
+  </div>
+
+  <!-- ==================== SUBSCRIPTION BAKONG KHQR CHECKOUT MODAL ==================== -->
+  <div id="subKhqrModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="text-[11px] font-black uppercase text-rose-600">Bakong KHQR Checkout</span>
+          <h2 class="text-lg font-extrabold text-slate-900" id="subKhqrModalTitle">Upgrade Plan</h2>
+        </div>
+        <button id="closeSubKhqrBtn" class="p-1.5 rounded-xl hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="subKhqrModalBody" class="space-y-4"></div>
     </div>
   </div>
 

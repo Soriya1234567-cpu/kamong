@@ -81,7 +81,27 @@ router.get("/restaurants/public/:slug", async (req, res, next) => {
 // PATCH /api/v1/restaurants/current — Owner updates restaurant info & branding
 router.patch("/restaurants/current", authenticate, authorize("owner"), async (req, res, next) => {
   try {
-    const { name, tagline, description, phone, email, address, openingHours, primaryColor } = req.body || {};
+    const {
+      name,
+      tagline,
+      description,
+      phone,
+      email,
+      address,
+      openingHours,
+      primaryColor,
+      bakongAccountId,
+      khqrMerchantName,
+      khqrMerchantCity,
+      khqrCurrency,
+      khrExchangeRate
+    } = req.body || {};
+
+    const validCurrency = khqrCurrency && ["USD", "KHR"].includes(String(khqrCurrency).toUpperCase())
+      ? String(khqrCurrency).toUpperCase()
+      : null;
+    const rateVal = khrExchangeRate ? Math.max(100, parseInt(khrExchangeRate, 10) || 4100) : null;
+
     const { rows } = await pool.query(
       `UPDATE restaurants
        SET name = COALESCE($1, name),
@@ -92,8 +112,13 @@ router.patch("/restaurants/current", authenticate, authorize("owner"), async (re
            address = COALESCE($6, address),
            opening_hours = COALESCE($7, opening_hours),
            primary_color = COALESCE($8, primary_color),
+           bakong_account_id = COALESCE($9, bakong_account_id),
+           khqr_merchant_name = COALESCE($10, khqr_merchant_name),
+           khqr_merchant_city = COALESCE($11, khqr_merchant_city),
+           khqr_currency = COALESCE($12, khqr_currency),
+           khr_exchange_rate = COALESCE($13, khr_exchange_rate),
            updated_at = NOW()
-       WHERE id = $9
+       WHERE id = $14
        RETURNING *`,
       [
         name || null,
@@ -104,10 +129,15 @@ router.patch("/restaurants/current", authenticate, authorize("owner"), async (re
         address || null,
         openingHours || null,
         primaryColor || null,
+        bakongAccountId ? String(bakongAccountId).trim() : null,
+        khqrMerchantName ? String(khqrMerchantName).trim().slice(0, 25) : null,
+        khqrMerchantCity ? String(khqrMerchantCity).trim().slice(0, 15) : null,
+        validCurrency,
+        rateVal,
         req.user.restaurantId
       ]
     );
-    return ok(res, rows[0], "Restaurant profile updated");
+    return ok(res, rows[0], "Restaurant profile & Bakong KHQR settings updated");
   } catch (err) {
     return next(err);
   }

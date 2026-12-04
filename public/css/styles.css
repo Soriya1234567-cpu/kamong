@@ -138,3 +138,28 @@ body {
     background: white;
   }
 }
+
+
+/* Print Table QR Cards Sheet */
+@media print {
+  body.printing-qr-sheet * { visibility: hidden !important; }
+  body.printing-qr-sheet #qrSheetPrintArea,
+  body.printing-qr-sheet #qrSheetPrintArea * { visibility: visible !important; }
+  body.printing-qr-sheet #qrSheetPrintArea {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 16px;
+    background: #ffffff;
+  }
+  .qr-tent-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
+/* Official KHQR Red Header Accent */
+.khqr-red {
+  background-color: #e1232e;
+}

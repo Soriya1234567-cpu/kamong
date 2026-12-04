@@ -1,70 +1,54 @@
-# Kamong (កម្ម៉ង់) — Full-Stack Multi-Tenant Restaurant SaaS
+# Kamong (កម្ម៉ង់) v2 — Full-Stack Multi-Tenant Restaurant SaaS (Real QR & Bakong KHQR)
 
 **Team:** Mut Soriya (WEP A 2027, ID: 050) & Chit Ta  
-**Stack:** Node.js + Express REST API • PostgreSQL (ACID Transactions & `NUMERIC(12,2)`) • Modern HTML5 / Tailwind CSS / Chart.js / Lucide Icons / Modular ES6 Fetch Frontend
+**Stack:** Node.js + Express REST API • PostgreSQL (ACID Transactions & `NUMERIC(12,2)`) • Real QR (`qrcode` + EMVCo Bakong KHQR) • Tailwind CSS / Chart.js / Lucide Icons / `html5-qrcode`
 
 ---
 
-## Features Overview
+## New in v2 (Real Scannable QR Codes & Bakong KHQR)
 
-### 1. Customer & SaaS Website (`/`)
-- **Multi-Tenant Restaurant Switcher** (`?restaurant=kamong-bistro` or `?restaurant=mekong-noodle`)
-- **Home Page**: 2D animated restaurant hero, live featured dishes, 3-step ordering flow, and SaaS subscription CTA.
-- **Menu Page**: Category filters (`mains`, `drinks`, `sides`, `desserts`), search, **Dine-In** (`?table=T01` auto-detection or table selector) & **Takeaway** ordering, per-item prep notes, cart drawer, and **Live Order Status Tracker** (`pending → cooking → ready → served → paid`).
-- **Services Dropdown**:
-  1. **Dine-In QR Ordering** — Interactive QR table cards to test scanning directly into table menus.
-  2. **Takeaway Pickup** — Fast order-ahead pickup workflow.
-  3. **Table Reservation** — Reservation form persisted to PostgreSQL (`reservations`).
-  4. **For Restaurants / Subscription Plans** — Starter (`$19/mo`), Pro (`$49/mo`), Enterprise (`$99/mo`) + 2-step onboarding (Register Restaurant + Simulated KHQR/Card Checkout).
-- **About Page**: Dynamic restaurant story, culinary standards, and opening hours.
-- **Contact Page**: Contact form persisted to PostgreSQL (`contact_messages`) for the Owner's inbox.
-
-### 2. Staff & SaaS Role-Based Dashboard (`/dashboard.html`)
-- **Subscription Enforcement**: Unsubscribed restaurants are gated until the Owner activates a package; `max_tables`, `max_staff`, Inventory, and Financial Reports are enforced on the backend API.
-- **Super Admin (`super_admin`)**: Platform MRR, active subscribers, GMV, and tenant suspend/activate controls.
-- **Owner (`owner`)**: Profit & Analytics (Chart.js revenue vs expenses + category breakdown), Subscription & Billing, Menu CRUD, Tables & QR Links, Staff CRUD, Inventory & Low-Stock Alerts, Operating Expenses, Reservations & Contact Inbox, Restaurant Profile Settings.
-- **Cashier (`cashier`)**: Live Table Floor Plan, Open Orders POS (append/remove items, cancel, serve, discount, Cash/KHQR/Card checkout with automatic table release + printable receipt), Sales History, Reservations.
-- **Kitchen (`kitchen`)**: Real-time auto-refreshing Kitchen Display System (KDS) ordered FIFO (`created_at ASC`) with prep notes and `pending → cooking → ready` transitions.
+1. **Real Scannable Table Ordering QR Codes:**
+   - Automatically encodes the live site URL (`window.location.origin` — works on `http://13.239.242.62` and switches to `https://...` automatically when you add a domain).
+   - Available on both **Services → Dine-In QR Ordering** and **Owner Dashboard → Tables & QR Codes**.
+   - Includes **Download PNG** per table and **Print All Table QR Cards** (print-ready table tent layout).
+   - Includes a built-in **Scan QR** camera button on the customer site (gracefully guides mobile camera scanning on HTTP and activates live browser camera on HTTPS/localhost).
+2. **Real Dynamic Bakong KHQR Payments (EMVCo Standard):**
+   - Scannable by **Bakong, ABA Mobile, ACLEDA Mobile, and Wing** with exact USD or KHR totals auto-filled.
+   - **Cashier POS Checkout:** Dynamically recalculates the Bakong KHQR whenever discounts change or currency switches between USD and KHR.
+   - **SaaS Subscription Checkout:** Uses platform Bakong settings from `.env` (`PLATFORM_BAKONG_ID`) for both new restaurant onboarding and Owner plan upgrades.
+   - **Owner Profile Settings:** Each restaurant Owner sets their own Bakong Account ID (e.g., `myshop@aba`, `myshop@aclb`, `myshop@bkrt`), Merchant Name, City, default currency, and KHR exchange rate—plus a **Test Scan My KHQR ($1.00)** live preview!
+3. **Real Scannable Order Tracker QR Code:**
+   - Displayed inside the **Live Order Status Tracker** modal and embedded onto **printed Cashier receipts** (`/?track=KMG-...`).
 
 ---
 
-## Quick Start (Local Development — Windows Git Bash / macOS / Linux)
+## Upgrading an Existing Live Deployment on AWS EC2
 
-### 1. Start PostgreSQL
-Either use your installed local PostgreSQL / AWS RDS, or start PostgreSQL via Docker:
+If you already deployed v1 to `~/kamong` on EC2, push v2 to GitHub and run:
+
 ```bash
-docker compose up -d
+cd ~/kamong
+git pull origin main
+npm install --omit=dev
+npm run db:migrate
+pm2 restart kamong-saas --update-env
 ```
+*(Running `npm run db:migrate` safely adds the new Bakong KHQR columns to `restaurants` without deleting any existing orders, menu items, or accounts.)*
 
-### 2. Configure Environment Variables
+---
+
+## Fresh Installation (Local or New Server)
+
 ```bash
 cp .env.example .env
-```
-Edit `.env` and set your PostgreSQL `DATABASE_URL` (set `DB_SSL=true` if using AWS RDS).
-
-### 3. Install Dependencies & Initialize Database + Demo Data
-```bash
+# Edit .env to set DATABASE_URL, JWT_SECRET, and PLATFORM_BAKONG_ID
+docker compose up -d
 npm install
 npm run db:init
-```
-*(Run `npm run db:reset` anytime to wipe and re-seed fresh demo data.)*
-
-### 4. Start the Full-Stack Server
-```bash
 npm start
-# Or for development auto-reload:
-npm run dev
 ```
 
-Open in your browser:
-- **Customer Website:** `http://localhost:5000/`
-- **QR Table Demo:** `http://localhost:5000/?restaurant=kamong-bistro&table=T01#menu`
-- **Staff Role Dashboard:** `http://localhost:5000/dashboard.html`
-- **API Health Check:** `http://localhost:5000/api/v1/health`
-
----
-
-## Pre-Seeded Demo Accounts (Password for all: `Pass1234!`)
+### Pre-Seeded Demo Accounts (Password: `Pass1234!`)
 
 | Role | Email | Restaurant / Tenant | Plan |
 |---|---|---|---|
@@ -73,18 +57,3 @@ Open in your browser:
 | **Cashier** | `cashier@kamong.app` | Kamong Bistro (`kamong-bistro`) | Pro ($49/mo) |
 | **Kitchen** | `kitchen@kamong.app` | Kamong Bistro (`kamong-bistro`) | Pro ($49/mo) |
 | **Owner (Starter)** | `mekong@kamong.app` | Mekong Noodle House (`mekong-noodle`) | Starter ($19/mo) |
-
----
-
-## AWS EC2 + RDS PostgreSQL Deployment with PM2
-
-```bash
-# On Ubuntu EC2 server
-npm install --production
-cp .env.example .env
-nano .env   # Set AWS RDS DATABASE_URL and DB_SSL=true
-npm run db:init
-pm2 start ecosystem.config.js
-pm2 save
-pm2 startup
-```

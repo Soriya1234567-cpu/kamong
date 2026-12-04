@@ -47,6 +47,16 @@
     ]
   };
 
+
+  function getOrigin() {
+    return window.location.origin;
+  }
+
+  function formatKhqrAmount(amount, currency) {
+    if (currency === "KHR") return `${Number(amount || 0).toLocaleString()} KHR`;
+    return money(amount);
+  }
+
   function destroyCharts() {
     state.charts.forEach((c) => {
       try { c.destroy(); } catch (_e) {}
@@ -770,6 +780,10 @@
   function openPosCheckoutModal(order) {
     const modal = document.getElementById("posCheckoutModal");
     const body = document.getElementById("posModalBody");
+    let chosenCurrency = (state.me.restaurant?.khqr_currency || "USD").toUpperCase();
+    let currentKhqrString = "";
+    let debounceTimer = null;
+
     body.innerHTML = `
       <div class="bg-slate-50 rounded-2xl p-4 text-xs space-y-1">
         <div class="font-mono font-black text-sm text-slate-900">${escapeHtml(order.orderNumber)}</div>
@@ -778,8 +792,8 @@
       <form id="settlePaymentForm" class="space-y-3">
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Payment Method</label>
-          <select name="method" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold">
-            <option value="qr">KHQR / QR Payment</option>
+          <select name="method" id="payMethodSelect" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold">
+            <option value="qr">Bakong KHQR (Real Scannable QR)</option>
             <option value="cash">Cash</option>
             <option value="card">Card</option>
           </select>
@@ -794,23 +808,101 @@
             <input name="amountPaid" id="payAmountInput" type="number" step="0.01" min="0" value="${order.subtotal.toFixed(2)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold" />
           </div>
         </div>
+
+        <!-- Real Dynamic Bakong KHQR Box -->
+        <div id="posKhqrCard" class="rounded-3xl border border-slate-200 overflow-hidden text-center shadow-sm">
+          <div class="khqr-red text-white py-2 px-4 flex items-center justify-between">
+            <span class="font-black text-xs tracking-widest">KHQR • BAKONG</span>
+            <div class="inline-flex rounded-lg bg-black/20 p-0.5 text-[11px] font-extrabold">
+              <button type="button" data-pos-curr="USD" class="pos-curr-btn px-2 py-0.5 rounded ${chosenCurrency === "USD" ? "bg-white text-rose-600" : "text-white"}">USD</button>
+              <button type="button" data-pos-curr="KHR" class="pos-curr-btn px-2 py-0.5 rounded ${chosenCurrency === "KHR" ? "bg-white text-rose-600" : "text-white"}">KHR</button>
+            </div>
+          </div>
+          <div class="p-3.5 bg-white space-y-2">
+            <div class="text-xs font-bold text-slate-500" id="posKhqrMerchant">Generating KHQR...</div>
+            <div class="text-xl font-black text-slate-900" id="posKhqrAmt">${money(order.subtotal)}</div>
+            <div id="posKhqrImgBox" class="w-44 h-44 mx-auto rounded-2xl border border-slate-200 p-2 bg-white flex items-center justify-center">
+              <span class="text-xs text-slate-400 font-bold">Loading QR...</span>
+            </div>
+            <div class="text-[11px] font-mono text-slate-500" id="posKhqrAccountId"></div>
+            <button type="button" id="copyPosKhqrBtn" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700">Copy KHQR Payload</button>
+          </div>
+        </div>
+
         <div class="p-3 rounded-xl bg-emerald-50 flex justify-between items-center text-sm font-black text-emerald-900">
-          <span>Final Payable</span>
+          <span>Final Payable (USD)</span>
           <span id="finalPayableLabel">${money(order.subtotal)}</span>
         </div>
         <button type="submit" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm">
-          Confirm Payment & Release Table
+          Confirm Payment Received & Release Table
         </button>
       </form>
     `;
 
+    const methodSel = document.getElementById("payMethodSelect");
     const discInput = document.getElementById("payDiscountInput");
     const amtInput = document.getElementById("payAmountInput");
     const finalLbl = document.getElementById("finalPayableLabel");
+    const khqrCard = document.getElementById("posKhqrCard");
+
+    async function refreshOrderKhqr() {
+      if (methodSel.value !== "qr") return;
+      const imgBox = document.getElementById("posKhqrImgBox");
+      imgBox.innerHTML = `<span class="text-xs text-slate-400 font-bold">Generating Bakong KHQR...</span>`;
+      try {
+        const res = await request("/qr/khqr/order", {
+          method: "POST",
+          body: {
+            orderId: order.id,
+            discountAmount: Number(discInput.value || 0),
+            currency: chosenCurrency
+          }
+        });
+        const k = res.data;
+        currentKhqrString = k.qrString;
+        document.getElementById("posKhqrMerchant").textContent = `${k.merchantName} (${k.merchantCity})`;
+        document.getElementById("posKhqrAmt").textContent = formatKhqrAmount(k.amount, k.currency);
+        document.getElementById("posKhqrAccountId").textContent = `Bakong ID: ${k.bakongAccountId}`;
+        imgBox.innerHTML = `<img src="${k.qrDataUrl}" alt="Bakong KHQR" class="w-full h-full object-contain rounded-lg" />`;
+      } catch (err) {
+        imgBox.innerHTML = `<span class="text-xs text-rose-600 font-bold">${escapeHtml(err.message)}</span>`;
+      }
+    }
+
+    methodSel.addEventListener("change", () => {
+      const isQr = methodSel.value === "qr";
+      khqrCard.classList.toggle("hidden", !isQr);
+      if (isQr) refreshOrderKhqr();
+    });
+
     discInput.addEventListener("input", () => {
       const finalTotal = Math.max(0, order.subtotal - Number(discInput.value || 0));
       finalLbl.textContent = money(finalTotal);
       amtInput.value = finalTotal.toFixed(2);
+      if (methodSel.value === "qr") {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(refreshOrderKhqr, 300);
+      }
+    });
+
+    body.querySelectorAll(".pos-curr-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        chosenCurrency = b.getAttribute("data-pos-curr");
+        body.querySelectorAll(".pos-curr-btn").forEach((btn) => {
+          btn.className = btn === b
+            ? "pos-curr-btn px-2 py-0.5 rounded bg-white text-rose-600"
+            : "pos-curr-btn px-2 py-0.5 rounded text-white";
+        });
+        refreshOrderKhqr();
+      });
+    });
+
+    document.getElementById("copyPosKhqrBtn").addEventListener("click", async () => {
+      if (!currentKhqrString) return;
+      try {
+        await navigator.clipboard.writeText(currentKhqrString);
+        toast("KHQR EMVCo string copied!", "success");
+      } catch (_e) {}
     });
 
     document.getElementById("settlePaymentForm").addEventListener("submit", async (e) => {
@@ -838,10 +930,20 @@
 
     modal.classList.remove("hidden");
     modal.classList.add("flex");
+    refreshOrderKhqr();
   }
 
-  function openReceiptModal(order, payment) {
+  async function openReceiptModal(order, payment) {
     const area = document.getElementById("receiptPrintArea");
+    let orderQrImg = "";
+    try {
+      const qrRes = await request(
+        `/qr/order/${encodeURIComponent(order.orderNumber)}?baseUrl=${encodeURIComponent(getOrigin())}`,
+        { skipAuth: true }
+      );
+      orderQrImg = qrRes.data?.qrDataUrl || "";
+    } catch (_e) {}
+
     area.innerHTML = `
       <div class="text-center border-b border-dashed border-slate-300 pb-3">
         <div class="text-base font-black">${escapeHtml(state.me.restaurant?.name || "Kamong")}</div>
@@ -862,7 +964,15 @@
         <div class="flex justify-between font-black text-sm pt-1"><span>TOTAL PAID (${payment.method.toUpperCase()})</span><span>${money(payment.amountPaid)}</span></div>
         ${payment.changeDue > 0 ? `<div class="flex justify-between text-emerald-700"><span>Change Due</span><span>${money(payment.changeDue)}</span></div>` : ""}
       </div>
-      <div class="text-center text-[11px] text-slate-400 pt-3">Thank you for dining with Kamong (កម្ម៉ង់)!</div>
+      ${
+        orderQrImg
+          ? `<div class="pt-3 border-t border-dashed border-slate-300 text-center space-y-1">
+               <img src="${orderQrImg}" alt="Order Tracker QR" class="w-28 h-28 mx-auto rounded-lg" />
+               <div class="text-[10px] text-slate-500">Scan to view digital order record</div>
+             </div>`
+          : ""
+      }
+      <div class="text-center text-[11px] text-slate-400 pt-2">Thank you for dining with Kamong (កម្ម៉ង់)!</div>
     `;
     const m = document.getElementById("receiptModal");
     m.classList.remove("hidden");
@@ -1007,40 +1117,53 @@
     });
   }
 
-  // ==================== 7. TABLES & QR CODES ====================
+  // ==================== 7. TABLES & REAL QR CODES ====================
   async function renderOwnerTables(el) {
-    const res = await request("/tables");
-    const tables = res.data || [];
-    const slug = state.me.restaurant?.slug || "kamong-bistro";
+    const baseParam = encodeURIComponent(getOrigin());
+    const res = await request(`/qr/tables/batch?baseUrl=${baseParam}`);
+    const { restaurantName, restaurantSlug, tables } = res.data;
 
     el.innerHTML = `
-      <form id="addTableForm" class="bg-white rounded-3xl border border-slate-200 p-5 flex flex-wrap items-end gap-3">
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">Table Number</label>
-          <input name="tableNumber" required placeholder="e.g. T09" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">Seats</label>
-          <input name="seats" type="number" min="1" max="20" value="4" required class="w-24 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-        </div>
-        <button type="submit" class="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs">+ Add Table</button>
-      </form>
+      <div class="flex flex-wrap items-end justify-between gap-4 bg-white rounded-3xl border border-slate-200 p-5">
+        <form id="addTableForm" class="flex flex-wrap items-end gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Table Number</label>
+            <input name="tableNumber" required placeholder="e.g. T09" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Seats</label>
+            <input name="seats" type="number" min="1" max="20" value="4" required class="w-24 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs">+ Add Table</button>
+        </form>
 
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <button id="openPrintQrSheetBtn" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs inline-flex items-center gap-2 transition">
+          🖨️ Print All Table QR Cards (${tables.length})
+        </button>
+      </div>
+
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
         ${tables
           .map(
             (t) => `
-          <div class="bg-white rounded-3xl border border-slate-200 p-5 space-y-3">
+          <div class="bg-white rounded-3xl border border-slate-200 p-5 space-y-3 text-center shadow-sm">
             <div class="flex items-center justify-between">
               <div class="text-xl font-black text-slate-900">${escapeHtml(t.tableNumber)}</div>
               <span class="px-2.5 py-1 rounded-full text-xs font-bold ${t.status === "available" ? "bg-emerald-100 text-emerald-700" : "bg-orange-100 text-orange-700"}">${escapeHtml(t.status)}</span>
             </div>
+            <div class="w-40 h-40 mx-auto rounded-2xl border-2 border-slate-100 p-2 bg-white flex items-center justify-center">
+              <img src="${t.qrDataUrl}" alt="Table ${escapeHtml(t.tableNumber)} QR" class="w-full h-full object-contain rounded-lg" />
+            </div>
             <div class="text-xs text-slate-500 font-semibold">${t.seats} seats • Open orders: ${t.openOrders}</div>
-            <div class="flex gap-2">
-              <a href="/?restaurant=${encodeURIComponent(slug)}&table=${encodeURIComponent(t.tableNumber)}#menu" target="_blank" class="flex-1 text-center py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-orange-600 transition">
-                Open QR Menu ↗
+            <div class="text-[10px] font-mono text-slate-400 truncate" title="${escapeHtml(t.url)}">${escapeHtml(t.url)}</div>
+            <div class="flex gap-1.5">
+              <a href="/api/v1/qr/table?restaurant=${encodeURIComponent(restaurantSlug)}&table=${encodeURIComponent(t.tableNumber)}&baseUrl=${baseParam}&download=true" class="flex-1 text-center py-2 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-extrabold">
+                PNG ↓
               </a>
-              <button data-del-table="${t.id}" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Del</button>
+              <a href="${escapeHtml(t.url)}" target="_blank" class="flex-1 text-center py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-orange-600 transition">
+                Menu ↗
+              </a>
+              <button data-del-table="${t.id}" class="px-2.5 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Del</button>
             </div>
           </div>`
           )
@@ -1053,11 +1176,32 @@
       const body = Object.fromEntries(new FormData(e.target).entries());
       try {
         await request("/tables", { method: "POST", body });
-        toast("Table created!", "success");
+        toast("Table created with real QR code!", "success");
         selectTab("owner-tables");
       } catch (err) {
         toast(err.message, "error");
       }
+    });
+
+    document.getElementById("openPrintQrSheetBtn").addEventListener("click", () => {
+      const sheet = document.getElementById("qrSheetPrintArea");
+      sheet.innerHTML = tables
+        .map(
+          (t) => `
+        <div class="qr-tent-card rounded-3xl border-2 border-slate-900 p-5 text-center space-y-3 bg-white">
+          <div class="text-xs font-black uppercase tracking-widest text-orange-600">${escapeHtml(restaurantName)}</div>
+          <div class="text-3xl font-black text-slate-900">TABLE ${escapeHtml(t.tableNumber)}</div>
+          <div class="w-48 h-48 mx-auto p-2 rounded-2xl border border-slate-200 bg-white">
+            <img src="${t.qrDataUrl}" alt="Table ${escapeHtml(t.tableNumber)}" class="w-full h-full object-contain" />
+          </div>
+          <div class="text-xs font-extrabold text-slate-800">Scan with your phone camera to order</div>
+          <div class="text-[10px] font-semibold text-slate-400">Powered by Kamong (កម្ម៉ង់)</div>
+        </div>`
+        )
+        .join("");
+      const m = document.getElementById("qrSheetModal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
     });
 
     el.querySelectorAll("[data-del-table]").forEach((btn) => {
@@ -1402,7 +1546,100 @@
     });
   }
 
-  // ==================== 12. SUBSCRIPTION & PLAN MANAGEMENT ====================
+  // ==================== 12. SUBSCRIPTION & REAL KHQR CHECKOUT ====================
+  async function openSubKhqrCheckout(planCode) {
+    const plan = state.plans.find((p) => p.code === planCode);
+    if (!plan) return;
+    let currency = "USD";
+    let currentPayload = "";
+
+    const modal = document.getElementById("subKhqrModal");
+    const body = document.getElementById("subKhqrModalBody");
+    document.getElementById("subKhqrModalTitle").textContent = `Subscribe: ${plan.name} Plan`;
+
+    body.innerHTML = `
+      <div class="rounded-3xl border border-slate-200 overflow-hidden text-center shadow-sm">
+        <div class="khqr-red text-white py-2.5 px-4 flex items-center justify-between">
+          <span class="font-black text-xs tracking-widest">KHQR • KAMONG SAAS</span>
+          <div class="inline-flex rounded-lg bg-black/20 p-0.5 text-[11px] font-extrabold">
+            <button type="button" data-sub-curr="USD" class="sub-curr-btn px-2 py-0.5 rounded bg-white text-rose-600">USD</button>
+            <button type="button" data-sub-curr="KHR" class="sub-curr-btn px-2 py-0.5 rounded text-white">KHR</button>
+          </div>
+        </div>
+        <div class="p-4 bg-white space-y-2">
+          <div class="text-xs font-bold text-slate-500" id="subKhqrMerchant">Kamong SaaS Platform</div>
+          <div class="text-2xl font-black text-slate-900" id="subKhqrAmt">${money(plan.priceMonthly)}</div>
+          <div id="subKhqrImgBox" class="w-48 h-48 mx-auto rounded-2xl border border-slate-200 p-2 bg-white flex items-center justify-center">
+            <span class="text-xs text-slate-400 font-bold">Generating Bakong KHQR...</span>
+          </div>
+          <div class="text-[11px] font-mono text-slate-500" id="subKhqrAcc"></div>
+          <button type="button" id="copySubKhqrBtn" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700">Copy KHQR Payload</button>
+        </div>
+      </div>
+      <button id="confirmSubKhqrActivateBtn" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm">
+        Confirm KHQR Paid & Activate ${escapeHtml(plan.name)}
+      </button>
+    `;
+
+    async function loadSubQr() {
+      const box = document.getElementById("subKhqrImgBox");
+      box.innerHTML = `<span class="text-xs text-slate-400 font-bold">Generating KHQR...</span>`;
+      try {
+        const res = await request("/qr/khqr/subscription", {
+          method: "POST",
+          body: { planCode, billingMonths: 1, currency }
+        });
+        const k = res.data;
+        currentPayload = k.qrString;
+        document.getElementById("subKhqrMerchant").textContent = `${k.merchantName} (${k.merchantCity})`;
+        document.getElementById("subKhqrAmt").textContent = formatKhqrAmount(k.amount, k.currency);
+        document.getElementById("subKhqrAcc").textContent = `Bakong ID: ${k.bakongAccountId} • Ref: ${k.billRef}`;
+        box.innerHTML = `<img src="${k.qrDataUrl}" alt="Bakong KHQR" class="w-full h-full object-contain rounded-lg" />`;
+      } catch (err) {
+        box.innerHTML = `<span class="text-xs text-rose-600 font-bold">${escapeHtml(err.message)}</span>`;
+      }
+    }
+
+    body.querySelectorAll(".sub-curr-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        currency = b.getAttribute("data-sub-curr");
+        body.querySelectorAll(".sub-curr-btn").forEach((btn) => {
+          btn.className = btn === b
+            ? "sub-curr-btn px-2 py-0.5 rounded bg-white text-rose-600"
+            : "sub-curr-btn px-2 py-0.5 rounded text-white";
+        });
+        loadSubQr();
+      });
+    });
+
+    document.getElementById("copySubKhqrBtn").addEventListener("click", async () => {
+      if (!currentPayload) return;
+      try {
+        await navigator.clipboard.writeText(currentPayload);
+        toast("Subscription KHQR copied!", "success");
+      } catch (_e) {}
+    });
+
+    document.getElementById("confirmSubKhqrActivateBtn").addEventListener("click", async () => {
+      try {
+        const r = await request("/subscriptions/checkout", {
+          method: "POST",
+          body: { planCode, paymentMethod: "khqr", billingMonths: 1 }
+        });
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+        toast(r.message, "success");
+        await loadSession();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+    loadSubQr();
+  }
+
   async function renderOwnerSubscription(el) {
     const res = await request("/subscriptions/current");
     const { active, usage, history } = res.data;
@@ -1443,8 +1680,8 @@
                 </ul>
               </div>
               <div class="flex gap-2">
-                <button data-sub-buy="${p.code}:khqr" class="flex-1 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold">Pay KHQR</button>
-                <button data-sub-buy="${p.code}:card" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">Pay Card</button>
+                <button data-sub-khqr="${p.code}" class="flex-1 py-2.5 rounded-xl khqr-red hover:opacity-95 text-white text-xs font-extrabold">Pay Bakong KHQR</button>
+                <button data-sub-card="${p.code}" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">Pay Card</button>
               </div>
             </div>`;
           })
@@ -1475,13 +1712,16 @@
       </div>
     `;
 
-    el.querySelectorAll("[data-sub-buy]").forEach((btn) => {
+    el.querySelectorAll("[data-sub-khqr]").forEach((btn) => {
+      btn.addEventListener("click", () => openSubKhqrCheckout(btn.getAttribute("data-sub-khqr")));
+    });
+
+    el.querySelectorAll("[data-sub-card]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        const [planCode, paymentMethod] = btn.getAttribute("data-sub-buy").split(":");
         try {
           const r = await request("/subscriptions/checkout", {
             method: "POST",
-            body: { planCode, paymentMethod, billingMonths: 1 }
+            body: { planCode: btn.getAttribute("data-sub-card"), paymentMethod: "card", billingMonths: 1 }
           });
           toast(r.message, "success");
           await loadSession();
@@ -1492,25 +1732,79 @@
     });
   }
 
-  // ==================== 13. RESTAURANT PROFILE SETTINGS ====================
+  // ==================== 13. RESTAURANT PROFILE & BAKONG KHQR SETTINGS ====================
   function renderOwnerSettings(el) {
     const r = state.me.restaurant || {};
     el.innerHTML = `
-      <form id="restSettingsForm" class="bg-white rounded-3xl border border-slate-200 p-6 max-w-2xl space-y-4">
-        <h2 class="font-extrabold text-base">Public Storefront Profile</h2>
-        <div class="grid sm:grid-cols-2 gap-4">
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Restaurant Name</label><input name="name" value="${escapeHtml(r.name)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Phone</label><input name="phone" value="${escapeHtml(r.phone)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+      <div class="grid lg:grid-cols-3 gap-6 items-start">
+        <form id="restSettingsForm" class="lg:col-span-2 bg-white rounded-3xl border border-slate-200 p-6 space-y-5">
+          <div class="space-y-4">
+            <h2 class="font-extrabold text-base text-slate-900">Public Storefront Profile</h2>
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Restaurant Name</label><input name="name" value="${escapeHtml(r.name)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Phone</label><input name="phone" value="${escapeHtml(r.phone)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            </div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Tagline</label><input name="tagline" value="${escapeHtml(r.tagline)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Description</label><textarea name="description" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">${escapeHtml(r.description)}</textarea></div>
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Opening Hours</label><input name="openingHours" value="${escapeHtml(r.opening_hours)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+              <div><label class="block text-xs font-bold text-slate-600 mb-1">Email</label><input name="email" value="${escapeHtml(r.email)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            </div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Address</label><input name="address" value="${escapeHtml(r.address)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+          </div>
+
+          <div class="border-t border-slate-100 pt-5 space-y-4">
+            <div>
+              <span class="px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-[10px] font-black uppercase">Dynamic Bakong KHQR</span>
+              <h2 class="font-extrabold text-base text-slate-900 mt-1">Bakong KHQR Payment Settings</h2>
+              <p class="text-xs text-slate-500">Enter your real Bakong Account ID (e.g. <code class="font-mono">yourname@aba</code>, <code class="font-mono">yourname@aclb</code>, or <code class="font-mono">yourname@bkrt</code>) so Cashier POS checkout generates real scannable KHQR codes with exact totals.</p>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Bakong Account ID *</label>
+                <input name="bakongAccountId" id="setBakongId" value="${escapeHtml(r.bakong_account_id || "")}" placeholder="e.g. mut_soriya@aba" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">KHQR Merchant Name (max 25 chars)</label>
+                <input name="khqrMerchantName" id="setKhqrName" maxlength="25" value="${escapeHtml(r.khqr_merchant_name || r.name || "")}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+              </div>
+            </div>
+            <div class="grid sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Merchant City</label>
+                <input name="khqrMerchantCity" id="setKhqrCity" maxlength="15" value="${escapeHtml(r.khqr_merchant_city || "Phnom Penh")}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Default KHQR Currency</label>
+                <select name="khqrCurrency" id="setKhqrCurrency" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold">
+                  <option value="USD" ${(r.khqr_currency || "USD") === "USD" ? "selected" : ""}>USD ($)</option>
+                  <option value="KHR" ${r.khqr_currency === "KHR" ? "selected" : ""}>KHR (៛)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">USD → KHR Rate</label>
+                <input name="khrExchangeRate" type="number" min="100" value="${escapeHtml(r.khr_exchange_rate || 4100)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-3 pt-2">
+            <button type="submit" class="px-6 py-3 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs">Save Profile & KHQR Settings</button>
+            <button type="button" id="previewKhqrBtn" class="px-5 py-3 rounded-2xl khqr-red hover:opacity-95 text-white font-extrabold text-xs">Test Scan My KHQR ($1.00)</button>
+          </div>
+        </form>
+
+        <!-- Live KHQR Preview Panel -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-5 space-y-3 text-center">
+          <div class="text-xs font-black uppercase tracking-wider text-slate-500">Live KHQR Preview</div>
+          <div id="settingsKhqrPreviewBox" class="rounded-3xl border border-slate-200 overflow-hidden">
+            <div class="khqr-red text-white py-2 font-black text-xs tracking-widest">KHQR</div>
+            <div class="p-5 text-xs text-slate-400 font-semibold">
+              Click <strong>"Test Scan My KHQR"</strong> to generate a real Bakong KHQR preview and test it with ABA, ACLEDA, or Bakong.
+            </div>
+          </div>
         </div>
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">Tagline</label><input name="tagline" value="${escapeHtml(r.tagline)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">Description</label><textarea name="description" rows="3" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">${escapeHtml(r.description)}</textarea></div>
-        <div class="grid sm:grid-cols-2 gap-4">
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Opening Hours</label><input name="openingHours" value="${escapeHtml(r.opening_hours)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Email</label><input name="email" value="${escapeHtml(r.email)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-        </div>
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">Address</label><input name="address" value="${escapeHtml(r.address)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-        <button type="submit" class="px-6 py-3 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs">Save Changes</button>
-      </form>
+      </div>
     `;
 
     document.getElementById("restSettingsForm").addEventListener("submit", async (e) => {
@@ -1518,8 +1812,38 @@
       const body = Object.fromEntries(new FormData(e.target).entries());
       try {
         await request("/restaurants/current", { method: "PATCH", body });
-        toast("Restaurant profile updated!", "success");
+        toast("Restaurant profile & Bakong KHQR settings saved!", "success");
         await loadSession();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+
+    document.getElementById("previewKhqrBtn").addEventListener("click", async () => {
+      const box = document.getElementById("settingsKhqrPreviewBox");
+      const curr = document.getElementById("setKhqrCurrency").value;
+      const testAmt = curr === "KHR" ? 4100 : 1.0;
+      try {
+        const res = await request("/qr/khqr/preview", {
+          method: "POST",
+          body: {
+            bakongAccountId: document.getElementById("setBakongId").value.trim(),
+            merchantName: document.getElementById("setKhqrName").value.trim(),
+            merchantCity: document.getElementById("setKhqrCity").value.trim(),
+            currency: curr,
+            amount: testAmt
+          }
+        });
+        const k = res.data;
+        box.innerHTML = `
+          <div class="khqr-red text-white py-2 font-black text-xs tracking-widest">KHQR • TEST PREVIEW</div>
+          <div class="p-4 bg-white space-y-2">
+            <div class="text-xs font-bold text-slate-500">${escapeHtml(k.merchantName)} (${escapeHtml(k.merchantCity)})</div>
+            <div class="text-xl font-black text-slate-900">${formatKhqrAmount(k.amount, k.currency)}</div>
+            <img src="${k.qrDataUrl}" alt="Test Bakong KHQR" class="w-44 h-44 mx-auto rounded-xl border border-slate-100 p-1" />
+            <div class="text-[11px] font-mono text-slate-500">${escapeHtml(k.bakongAccountId)}</div>
+          </div>`;
+        toast("Real Bakong KHQR preview generated!", "success");
       } catch (err) {
         toast(err.message, "error");
       }
@@ -1594,6 +1918,24 @@
 
     document.getElementById("closeReceiptBtn")?.addEventListener("click", () => {
       const m = document.getElementById("receiptModal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    });
+
+    document.getElementById("closeQrSheetBtn")?.addEventListener("click", () => {
+      const m = document.getElementById("qrSheetModal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    });
+
+    document.getElementById("triggerPrintQrSheetBtn")?.addEventListener("click", () => {
+      document.body.classList.add("printing-qr-sheet");
+      window.print();
+      setTimeout(() => document.body.classList.remove("printing-qr-sheet"), 500);
+    });
+
+    document.getElementById("closeSubKhqrBtn")?.addEventListener("click", () => {
+      const m = document.getElementById("subKhqrModal");
       m.classList.add("hidden");
       m.classList.remove("flex");
     });
