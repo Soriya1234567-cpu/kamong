@@ -2,7 +2,10 @@ const express = require("express");
 const { pool } = require("../config/db");
 const { ok, fail, toMoney } = require("../utils/response");
 const {
+  BANK_PRESETS,
   buildBakongKHQR,
+  parseKhqrPayload,
+  resolvePlatformKhqrConfig,
   generateQrDataUrl,
   generateQrPngBuffer,
   resolveBaseUrl
@@ -17,8 +20,26 @@ const {
 
 const router = express.Router();
 
+// GET /api/v1/qr/banks — Bank presets for direct ABA/ACLEDA/Wing/Chip Mong/Canadia KHQR
+router.get("/banks", (_req, res) => {
+  return ok(res, BANK_PRESETS);
+});
+
+// POST /api/v1/qr/khqr/decode — Parse an existing ABA / ACLEDA / Bakong KHQR payload string
+router.post("/khqr/decode", authenticate, authorize("owner", "super_admin"), (req, res) => {
+  try {
+    const { qrString } = req.body || {};
+    if (!qrString) {
+      return fail(res, 400, "VALIDATION_ERROR", "qrString is required");
+    }
+    const parsed = parseKhqrPayload(qrString);
+    return ok(res, parsed, "KHQR decoded successfully");
+  } catch (err) {
+    return fail(res, 400, "VALIDATION_ERROR", err.message);
+  }
+});
+
 // GET /api/v1/qr/table?restaurant=slug&table=T01&baseUrl=...&download=true
-// Generates a real scannable Table Ordering QR code (JSON DataURL or downloadable PNG file)
 router.get("/table", optionalAuth, resolveTenant, async (req, res, next) => {
   try {
     const tableNum = String(req.query.table || "").trim().toUpperCase();
@@ -66,7 +87,6 @@ router.get("/table", optionalAuth, resolveTenant, async (req, res, next) => {
 });
 
 // GET /api/v1/qr/tables/batch?restaurant=slug&baseUrl=...
-// Returns real scannable QR codes for ALL tables of the current restaurant in one call
 router.get("/tables/batch", optionalAuth, resolveTenant, async (req, res, next) => {
   try {
     const { rows } = await pool.query(
@@ -108,7 +128,6 @@ router.get("/tables/batch", optionalAuth, resolveTenant, async (req, res, next) 
 });
 
 // GET /api/v1/qr/order/:orderNumber?baseUrl=...
-// Generates a real scannable QR code that opens the Live Order Status Tracker
 router.get("/order/:orderNumber", async (req, res, next) => {
   try {
     const orderNumber = String(req.params.orderNumber || "").trim();
@@ -138,7 +157,7 @@ router.get("/order/:orderNumber", async (req, res, next) => {
   }
 });
 
-// POST /api/v1/qr/khqr/order — Cashier / Owner generates genuine Dynamic Bakong KHQR for an Order
+// POST /api/v1/qr/khqr/order — Cashier / Owner generates Dynamic KHQR (Direct ABA/ACLEDA Bank Account OR Bakong ID)
 router.post(
   "/khqr/order",
   authenticate,
@@ -160,7 +179,8 @@ router.post(
           [orderId, req.user.restaurantId]
         ),
         pool.query(
-          `SELECT id, name, slug, bakong_account_id, khqr_merchant_name, khqr_merchant_city, khqr_currency, khr_exchange_rate
+          `SELECT id, name, slug, bakong_account_id, khqr_tag, khqr_bank_account, khqr_acquiring_bank,
+                  khqr_merchant_name, khqr_merchant_city, khqr_currency, khr_exchange_rate
            FROM restaurants WHERE id = $1`,
           [req.user.restaurantId]
         )
@@ -180,7 +200,10 @@ router.post(
       const finalAmount = chosenCurrency === "KHR" ? Math.round(finalUsd * rate) : finalUsd;
 
       const khqr = buildBakongKHQR({
-        bakongAccountId: restaurant.bakong_account_id || `${restaurant.slug.replace(/-/g, "_")}@aba`,
+        merchantTag: restaurant.khqr_tag || "29",
+        bakongAccountId: restaurant.bakong_account_id || "abaakhppxxx@abaa",
+        bankAccountNumber: restaurant.khqr_bank_account || "",
+        acquiringBank: restaurant.khqr_acquiring_bank || "",
         merchantName: restaurant.khqr_merchant_name || restaurant.name,
         merchantCity: restaurant.khqr_merchant_city || "Phnom Penh",
         amount: finalAmount,
@@ -206,10 +229,10 @@ router.post(
   }
 );
 
-// POST /api/v1/qr/khqr/subscription — Generates genuine Dynamic Bakong KHQR for SaaS Subscription checkout
+// POST /api/v1/qr/khqr/subscription — SaaS Subscription Dynamic KHQR (Direct ABA/ACLEDA Bank Account OR Bakong ID)
 router.post("/khqr/subscription", optionalAuth, async (req, res, next) => {
   try {
-    const { planCode, billingMonths = 1, currency = "USD" } = req.body || {};
+    const { planCode, billingMonths = 1, currency } = req.body || {};
     if (!planCode) {
       return fail(res, 400, "VALIDATION_ERROR", "planCode is required");
     }
@@ -222,16 +245,20 @@ router.post("/khqr/subscription", optionalAuth, async (req, res, next) => {
     const plan = rows[0];
     if (!plan) return fail(res, 404, "NOT_FOUND", "Subscription plan not found");
 
+    const platformCfg = resolvePlatformKhqrConfig();
     const usdAmount = toMoney(Number(plan.price_monthly) * months);
-    const chosenCurrency = String(currency).toUpperCase() === "KHR" ? "KHR" : "USD";
+    const chosenCurrency = String(currency || platformCfg.defaultCurrency || "USD").toUpperCase() === "KHR" ? "KHR" : "USD";
     const rate = 4100;
     const finalAmount = chosenCurrency === "KHR" ? Math.round(usdAmount * rate) : usdAmount;
 
     const billRef = `SUB-${plan.code.toUpperCase()}-${Date.now().toString().slice(-6)}`;
     const khqr = buildBakongKHQR({
-      bakongAccountId: process.env.PLATFORM_BAKONG_ID || "kamong_saas@aba",
-      merchantName: process.env.PLATFORM_MERCHANT_NAME || "Kamong SaaS Platform",
-      merchantCity: process.env.PLATFORM_MERCHANT_CITY || "Phnom Penh",
+      merchantTag: platformCfg.merchantTag,
+      bakongAccountId: platformCfg.bakongAccountId,
+      bankAccountNumber: platformCfg.bankAccountNumber,
+      acquiringBank: platformCfg.acquiringBank,
+      merchantName: platformCfg.merchantName,
+      merchantCity: platformCfg.merchantCity,
       amount: finalAmount,
       currency: chosenCurrency,
       billNumber: billRef,
@@ -256,11 +283,14 @@ router.post("/khqr/subscription", optionalAuth, async (req, res, next) => {
   }
 });
 
-// POST /api/v1/qr/khqr/preview — Owner tests their Bakong KHQR settings live
+// POST /api/v1/qr/khqr/preview — Owner tests direct ABA/ACLEDA Bank Account or Bakong KHQR live
 router.post("/khqr/preview", authenticate, authorize("owner"), async (req, res, next) => {
   try {
     const {
+      merchantTag = "29",
       bakongAccountId,
+      bankAccountNumber = "",
+      acquiringBank = "",
       merchantName,
       merchantCity = "Phnom Penh",
       amount = 1.0,
@@ -268,11 +298,14 @@ router.post("/khqr/preview", authenticate, authorize("owner"), async (req, res, 
     } = req.body || {};
 
     if (!bakongAccountId) {
-      return fail(res, 400, "VALIDATION_ERROR", "bakongAccountId is required (e.g. yourname@aba)");
+      return fail(res, 400, "VALIDATION_ERROR", "Bank Identifier / Bakong ID is required");
     }
 
     const khqr = buildBakongKHQR({
+      merchantTag,
       bakongAccountId,
+      bankAccountNumber,
+      acquiringBank,
       merchantName: merchantName || "Kamong Test",
       merchantCity,
       amount: Number(amount || 1),

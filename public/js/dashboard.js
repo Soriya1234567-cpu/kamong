@@ -862,7 +862,9 @@
         currentKhqrString = k.qrString;
         document.getElementById("posKhqrMerchant").textContent = `${k.merchantName} (${k.merchantCity})`;
         document.getElementById("posKhqrAmt").textContent = formatKhqrAmount(k.amount, k.currency);
-        document.getElementById("posKhqrAccountId").textContent = `Bakong ID: ${k.bakongAccountId}`;
+        document.getElementById("posKhqrAccountId").textContent = k.bankAccountNumber
+          ? `${k.acquiringBank || "Bank"} • Acc: ${k.bankAccountNumber}`
+          : `Bakong ID: ${k.bakongAccountId}`;
         imgBox.innerHTML = `<img src="${k.qrDataUrl}" alt="Bakong KHQR" class="w-full h-full object-contain rounded-lg" />`;
       } catch (err) {
         imgBox.innerHTML = `<span class="text-xs text-rose-600 font-bold">${escapeHtml(err.message)}</span>`;
@@ -1593,7 +1595,9 @@
         currentPayload = k.qrString;
         document.getElementById("subKhqrMerchant").textContent = `${k.merchantName} (${k.merchantCity})`;
         document.getElementById("subKhqrAmt").textContent = formatKhqrAmount(k.amount, k.currency);
-        document.getElementById("subKhqrAcc").textContent = `Bakong ID: ${k.bakongAccountId} • Ref: ${k.billRef}`;
+        document.getElementById("subKhqrAcc").textContent = k.bankAccountNumber
+          ? `${k.acquiringBank || "Bank"} • Acc: ${k.bankAccountNumber} • Ref: ${k.billRef}`
+          : `Bakong ID: ${k.bakongAccountId} • Ref: ${k.billRef}`;
         box.innerHTML = `<img src="${k.qrDataUrl}" alt="Bakong KHQR" class="w-full h-full object-contain rounded-lg" />`;
       } catch (err) {
         box.innerHTML = `<span class="text-xs text-rose-600 font-bold">${escapeHtml(err.message)}</span>`;
@@ -1732,9 +1736,31 @@
     });
   }
 
-  // ==================== 13. RESTAURANT PROFILE & BAKONG KHQR SETTINGS ====================
+  // ==================== 13. RESTAURANT PROFILE & DIRECT ABA/ACLEDA KHQR SETTINGS ====================
+  function detectBankPreset(r) {
+    const id = String(r.bakong_account_id || "").toLowerCase();
+    const hasAcc = Boolean(r.khqr_bank_account);
+    if (hasAcc && id === "abaakhppxxx@abaa") return "aba";
+    if (hasAcc && id === "aclbkhppxxx@aclb") return "acleda";
+    if (hasAcc && id === "wingkhppxxx@wing") return "wing";
+    if (hasAcc && id === "chmbkhppxxx@chmb") return "chipmong";
+    if (hasAcc && id === "cadikhppxxx@cadi") return "canadia";
+    if (hasAcc) return "custom_bank";
+    return "bakong";
+  }
+
   function renderOwnerSettings(el) {
     const r = state.me.restaurant || {};
+    const currentPreset = detectBankPreset(r);
+
+    const PRESETS = {
+      aba: { tag: "29", id: "abaakhppxxx@abaa", bank: "ABA Bank" },
+      acleda: { tag: "29", id: "aclbkhppxxx@aclb", bank: "ACLEDA Bank" },
+      wing: { tag: "29", id: "wingkhppxxx@wing", bank: "Wing Bank" },
+      chipmong: { tag: "29", id: "chmbkhppxxx@chmb", bank: "Chip Mong Bank" },
+      canadia: { tag: "29", id: "cadikhppxxx@cadi", bank: "Canadia Bank" }
+    };
+
     el.innerHTML = `
       <div class="grid lg:grid-cols-3 gap-6 items-start">
         <form id="restSettingsForm" class="lg:col-span-2 bg-white rounded-3xl border border-slate-200 p-6 space-y-5">
@@ -1754,31 +1780,81 @@
           </div>
 
           <div class="border-t border-slate-100 pt-5 space-y-4">
-            <div>
-              <span class="px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-[10px] font-black uppercase">Dynamic Bakong KHQR</span>
-              <h2 class="font-extrabold text-base text-slate-900 mt-1">Bakong KHQR Payment Settings</h2>
-              <p class="text-xs text-slate-500">Enter your real Bakong Account ID (e.g. <code class="font-mono">yourname@aba</code>, <code class="font-mono">yourname@aclb</code>, or <code class="font-mono">yourname@bkrt</code>) so Cashier POS checkout generates real scannable KHQR codes with exact totals.</p>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <span class="px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-[10px] font-black uppercase">Direct ABA / ACLEDA / KHQR</span>
+                <h2 class="font-extrabold text-base text-slate-900 mt-1">Receiving Bank Account (No Bakong Wallet Needed)</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Receive payments directly into your <strong>ABA</strong> or <strong>ACLEDA</strong> bank account number, or import your existing ABA/ACLEDA QR image in 1 click.</p>
+              </div>
             </div>
+
+            <!-- 1-Click Import from Existing ABA / ACLEDA QR Image -->
+            <div class="rounded-2xl bg-orange-50/70 border border-orange-200 p-4 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-extrabold text-orange-900">✨ Fastest & 100% Exact: Import Your Existing ABA / ACLEDA QR</div>
+                  <div class="text-[11px] text-orange-700">Save your Receive QR from ABA Mobile or ACLEDA Mobile and upload it here—we auto-fill every bank field accurately.</div>
+                </div>
+                <label class="cursor-pointer px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold shrink-0">
+                  Upload QR Image
+                  <input type="file" id="importKhqrImageInput" accept="image/*" class="hidden" />
+                </label>
+              </div>
+              <div id="hiddenQrFileDecoder" class="hidden"></div>
+              <div class="flex gap-2">
+                <input type="text" id="pasteKhqrStringInput" placeholder="Or paste raw KHQR text string (starts with 000201...) here" class="flex-1 px-3 py-2 rounded-xl bg-white border border-orange-200 text-xs font-mono" />
+                <button type="button" id="decodeKhqrStringBtn" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">Auto-Fill</button>
+              </div>
+            </div>
+
+            <!-- Bank Preset Selector -->
             <div class="grid sm:grid-cols-2 gap-4">
               <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Bakong Account ID *</label>
-                <input name="bakongAccountId" id="setBakongId" value="${escapeHtml(r.bakong_account_id || "")}" placeholder="e.g. mut_soriya@aba" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono" />
+                <label class="block text-xs font-bold text-slate-600 mb-1">Receiving Bank / Method</label>
+                <select id="bankPresetSelect" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold bg-white">
+                  <option value="aba" ${currentPreset === "aba" ? "selected" : ""}>ABA Bank (Direct Bank Account)</option>
+                  <option value="acleda" ${currentPreset === "acleda" ? "selected" : ""}>ACLEDA Bank (Direct Bank Account)</option>
+                  <option value="wing" ${currentPreset === "wing" ? "selected" : ""}>Wing Bank (Direct Bank Account)</option>
+                  <option value="chipmong" ${currentPreset === "chipmong" ? "selected" : ""}>Chip Mong Bank (Direct Bank Account)</option>
+                  <option value="canadia" ${currentPreset === "canadia" ? "selected" : ""}>Canadia Bank (Direct Bank Account)</option>
+                  <option value="custom_bank" ${currentPreset === "custom_bank" ? "selected" : ""}>Other Bank / Imported Merchant QR</option>
+                  <option value="bakong" ${currentPreset === "bakong" ? "selected" : ""}>Bakong Wallet ID (username@bank)</option>
+                </select>
               </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">KHQR Merchant Name (max 25 chars)</label>
-                <input name="khqrMerchantName" id="setKhqrName" maxlength="25" value="${escapeHtml(r.khqr_merchant_name || r.name || "")}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+              <div id="bankAccountFieldWrap" class="${currentPreset === "bakong" ? "hidden" : ""}">
+                <label class="block text-xs font-bold text-slate-600 mb-1">Bank Account Number *</label>
+                <input name="khqrBankAccount" id="setBankAccount" value="${escapeHtml(r.khqr_bank_account || "")}" placeholder="e.g. 001234567 (ABA / ACLEDA)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono font-bold" />
               </div>
             </div>
+
             <div class="grid sm:grid-cols-3 gap-4">
               <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Merchant City</label>
-                <input name="khqrMerchantCity" id="setKhqrCity" maxlength="15" value="${escapeHtml(r.khqr_merchant_city || "Phnom Penh")}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+                <label class="block text-xs font-bold text-slate-600 mb-1">Bank / Bakong Identifier (Tag 00)</label>
+                <input name="bakongAccountId" id="setBakongId" value="${escapeHtml(r.bakong_account_id || "abaakhppxxx@abaa")}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono" />
               </div>
               <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Default KHQR Currency</label>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Acquiring Bank Name (Tag 02)</label>
+                <input name="khqrAcquiringBank" id="setAcqBank" value="${escapeHtml(r.khqr_acquiring_bank || "")}" placeholder="ABA Bank / ACLEDA Bank" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">KHQR Account Type</label>
+                <select name="khqrTag" id="setKhqrTag" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold">
+                  <option value="29" ${(r.khqr_tag || "29") === "29" ? "selected" : ""}>Personal / Individual (Tag 29)</option>
+                  <option value="30" ${r.khqr_tag === "30" ? "selected" : ""}>Business Merchant (Tag 30)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Account Holder Name (max 25)</label>
+                <input name="khqrMerchantName" id="setKhqrName" maxlength="25" value="${escapeHtml(r.khqr_merchant_name || r.name || "")}" placeholder="e.g. MUT SORIYA" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Account Currency *</label>
                 <select name="khqrCurrency" id="setKhqrCurrency" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold">
-                  <option value="USD" ${(r.khqr_currency || "USD") === "USD" ? "selected" : ""}>USD ($)</option>
-                  <option value="KHR" ${r.khqr_currency === "KHR" ? "selected" : ""}>KHR (៛)</option>
+                  <option value="USD" ${(r.khqr_currency || "USD") === "USD" ? "selected" : ""}>USD ($) Account</option>
+                  <option value="KHR" ${r.khqr_currency === "KHR" ? "selected" : ""}>KHR (៛) Account</option>
                 </select>
               </div>
               <div>
@@ -1786,33 +1862,121 @@
                 <input name="khrExchangeRate" type="number" min="100" value="${escapeHtml(r.khr_exchange_rate || 4100)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
               </div>
             </div>
+            <input type="hidden" name="khqrMerchantCity" id="setKhqrCity" value="${escapeHtml(r.khqr_merchant_city || "Phnom Penh")}" />
+            <div class="text-[11px] text-slate-500">
+              💡 <strong>Tip:</strong> Match <em>Account Currency</em> to your actual bank account (choose USD for an ABA/ACLEDA USD account, or KHR for a Riel account).
+            </div>
           </div>
 
           <div class="flex flex-wrap gap-3 pt-2">
-            <button type="submit" class="px-6 py-3 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs">Save Profile & KHQR Settings</button>
+            <button type="submit" class="px-6 py-3 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs">Save Profile & Bank KHQR</button>
             <button type="button" id="previewKhqrBtn" class="px-5 py-3 rounded-2xl khqr-red hover:opacity-95 text-white font-extrabold text-xs">Test Scan My KHQR ($1.00)</button>
           </div>
         </form>
 
         <!-- Live KHQR Preview Panel -->
         <div class="bg-white rounded-3xl border border-slate-200 p-5 space-y-3 text-center">
-          <div class="text-xs font-black uppercase tracking-wider text-slate-500">Live KHQR Preview</div>
+          <div class="text-xs font-black uppercase tracking-wider text-slate-500">Live Bank KHQR Preview</div>
           <div id="settingsKhqrPreviewBox" class="rounded-3xl border border-slate-200 overflow-hidden">
             <div class="khqr-red text-white py-2 font-black text-xs tracking-widest">KHQR</div>
             <div class="p-5 text-xs text-slate-400 font-semibold">
-              Click <strong>"Test Scan My KHQR"</strong> to generate a real Bakong KHQR preview and test it with ABA, ACLEDA, or Bakong.
+              Enter your ABA or ACLEDA account number (or upload your QR image) and click <strong>"Test Scan My KHQR"</strong> to scan it directly with ABA Mobile or ACLEDA Mobile!
             </div>
           </div>
         </div>
       </div>
     `;
 
+    // Bank preset change behavior
+    const presetSel = document.getElementById("bankPresetSelect");
+    const accWrap = document.getElementById("bankAccountFieldWrap");
+    const bakongIdEl = document.getElementById("setBakongId");
+    const bankAccEl = document.getElementById("setBankAccount");
+    const acqBankEl = document.getElementById("setAcqBank");
+    const tagEl = document.getElementById("setKhqrTag");
+
+    presetSel.addEventListener("change", () => {
+      const val = presetSel.value;
+      if (val === "bakong") {
+        accWrap.classList.add("hidden");
+        bankAccEl.value = "";
+        acqBankEl.value = "";
+        tagEl.value = "29";
+        if (bakongIdEl.value.includes("khppxxx@")) bakongIdEl.value = "";
+        bakongIdEl.placeholder = "yourname@abaa";
+      } else {
+        accWrap.classList.remove("hidden");
+        if (PRESETS[val]) {
+          bakongIdEl.value = PRESETS[val].id;
+          acqBankEl.value = PRESETS[val].bank;
+          tagEl.value = PRESETS[val].tag;
+        }
+      }
+    });
+
+    async function applyDecodedKhqr(rawText) {
+      try {
+        const res = await request("/qr/khqr/decode", { method: "POST", body: { qrString: rawText } });
+        const d = res.data;
+        bakongIdEl.value = d.bakongAccountId || "";
+        bankAccEl.value = d.bankAccountNumber || "";
+        acqBankEl.value = d.acquiringBank || "";
+        tagEl.value = d.merchantTag || "29";
+        if (d.merchantName) document.getElementById("setKhqrName").value = d.merchantName;
+        if (d.merchantCity) document.getElementById("setKhqrCity").value = d.merchantCity;
+        if (d.currency) document.getElementById("setKhqrCurrency").value = d.currency;
+
+        const detected = detectBankPreset({
+          bakong_account_id: d.bakongAccountId,
+          khqr_bank_account: d.bankAccountNumber
+        });
+        presetSel.value = detected;
+        accWrap.classList.toggle("hidden", detected === "bakong");
+
+        toast(`Imported ${d.acquiringBank || d.bakongAccountId} (${d.bankAccountNumber || "Bakong Wallet"})! Click Test Scan or Save.`, "success");
+        document.getElementById("previewKhqrBtn").click();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    }
+
+    // 1-Click QR Image File Upload Decoder
+    document.getElementById("importKhqrImageInput").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (typeof window.Html5Qrcode === "undefined") {
+        toast("QR decoder library not loaded. Paste the raw KHQR text instead.", "error");
+        return;
+      }
+      try {
+        const scanner = new window.Html5Qrcode("hiddenQrFileDecoder");
+        const decodedText = await scanner.scanFile(file, false);
+        scanner.clear();
+        document.getElementById("pasteKhqrStringInput").value = decodedText;
+        await applyDecodedKhqr(decodedText);
+      } catch (_err) {
+        toast("Could not read QR from that image. Try cropping closer to the QR square or paste the QR string.", "error");
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    document.getElementById("decodeKhqrStringBtn").addEventListener("click", () => {
+      const raw = document.getElementById("pasteKhqrStringInput").value.trim();
+      if (!raw) return toast("Please paste a KHQR text string first", "warning");
+      applyDecodedKhqr(raw);
+    });
+
     document.getElementById("restSettingsForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(e.target).entries());
+      if (presetSel.value === "bakong") {
+        body.khqrBankAccount = "";
+        body.khqrAcquiringBank = "";
+      }
       try {
         await request("/restaurants/current", { method: "PATCH", body });
-        toast("Restaurant profile & Bakong KHQR settings saved!", "success");
+        toast("Restaurant profile & Bank KHQR settings saved!", "success");
         await loadSession();
       } catch (err) {
         toast(err.message, "error");
@@ -1823,11 +1987,15 @@
       const box = document.getElementById("settingsKhqrPreviewBox");
       const curr = document.getElementById("setKhqrCurrency").value;
       const testAmt = curr === "KHR" ? 4100 : 1.0;
+      const isBakong = presetSel.value === "bakong";
       try {
         const res = await request("/qr/khqr/preview", {
           method: "POST",
           body: {
-            bakongAccountId: document.getElementById("setBakongId").value.trim(),
+            merchantTag: tagEl.value,
+            bakongAccountId: bakongIdEl.value.trim(),
+            bankAccountNumber: isBakong ? "" : bankAccEl.value.trim(),
+            acquiringBank: isBakong ? "" : acqBankEl.value.trim(),
             merchantName: document.getElementById("setKhqrName").value.trim(),
             merchantCity: document.getElementById("setKhqrCity").value.trim(),
             currency: curr,
@@ -1835,15 +2003,18 @@
           }
         });
         const k = res.data;
+        const subLabel = k.bankAccountNumber
+          ? `${k.acquiringBank || "Bank"} • Acc: ${k.bankAccountNumber}`
+          : `Bakong ID: ${k.bakongAccountId}`;
         box.innerHTML = `
-          <div class="khqr-red text-white py-2 font-black text-xs tracking-widest">KHQR • TEST PREVIEW</div>
+          <div class="khqr-red text-white py-2 font-black text-xs tracking-widest">KHQR • LIVE TEST</div>
           <div class="p-4 bg-white space-y-2">
             <div class="text-xs font-bold text-slate-500">${escapeHtml(k.merchantName)} (${escapeHtml(k.merchantCity)})</div>
             <div class="text-xl font-black text-slate-900">${formatKhqrAmount(k.amount, k.currency)}</div>
-            <img src="${k.qrDataUrl}" alt="Test Bakong KHQR" class="w-44 h-44 mx-auto rounded-xl border border-slate-100 p-1" />
-            <div class="text-[11px] font-mono text-slate-500">${escapeHtml(k.bakongAccountId)}</div>
+            <img src="${k.qrDataUrl}" alt="Test Bank KHQR" class="w-44 h-44 mx-auto rounded-xl border border-slate-100 p-1" />
+            <div class="text-[11px] font-mono text-slate-600 font-bold">${escapeHtml(subLabel)}</div>
           </div>`;
-        toast("Real Bakong KHQR preview generated!", "success");
+        toast("Real Bank KHQR preview ready — scan with ABA or ACLEDA Mobile!", "success");
       } catch (err) {
         toast(err.message, "error");
       }

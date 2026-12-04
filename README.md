@@ -1,30 +1,19 @@
-# Kamong (កម្ម៉ង់) v2 — Full-Stack Multi-Tenant Restaurant SaaS (Real QR & Bakong KHQR)
+# Kamong (កម្ម៉ង់) v2.2 — Full-Stack Multi-Tenant Restaurant SaaS (Real QR + Direct ABA & ACLEDA Bank Account KHQR)
 
 **Team:** Mut Soriya (WEP A 2027, ID: 050) & Chit Ta  
-**Stack:** Node.js + Express REST API • PostgreSQL (ACID Transactions & `NUMERIC(12,2)`) • Real QR (`qrcode` + EMVCo Bakong KHQR) • Tailwind CSS / Chart.js / Lucide Icons / `html5-qrcode`
+**Stack:** Node.js + Express REST API • PostgreSQL (ACID Transactions & `NUMERIC(12,2)`) • Real QR (`qrcode` + EMVCo Direct Bank KHQR) • Tailwind CSS / Chart.js / Lucide Icons / `html5-qrcode`
 
 ---
 
-## New in v2 (Real Scannable QR Codes & Bakong KHQR)
+## New in v2.2 (Direct ABA & ACLEDA Bank Account KHQR — No Bakong Wallet Needed)
 
-1. **Real Scannable Table Ordering QR Codes:**
-   - Automatically encodes the live site URL (`window.location.origin` — works on `http://13.239.242.62` and switches to `https://...` automatically when you add a domain).
-   - Available on both **Services → Dine-In QR Ordering** and **Owner Dashboard → Tables & QR Codes**.
-   - Includes **Download PNG** per table and **Print All Table QR Cards** (print-ready table tent layout).
-   - Includes a built-in **Scan QR** camera button on the customer site (gracefully guides mobile camera scanning on HTTP and activates live browser camera on HTTPS/localhost).
-2. **Real Dynamic Bakong KHQR Payments (EMVCo Standard):**
-   - Scannable by **Bakong, ABA Mobile, ACLEDA Mobile, and Wing** with exact USD or KHR totals auto-filled.
-   - **Cashier POS Checkout:** Dynamically recalculates the Bakong KHQR whenever discounts change or currency switches between USD and KHR.
-   - **SaaS Subscription Checkout:** Uses platform Bakong settings from `.env` (`PLATFORM_BAKONG_ID`) for both new restaurant onboarding and Owner plan upgrades.
-   - **Owner Profile Settings:** Each restaurant Owner sets their own Bakong Account ID (e.g., `myshop@aba`, `myshop@aclb`, `myshop@bkrt`), Merchant Name, City, default currency, and KHR exchange rate—plus a **Test Scan My KHQR ($1.00)** live preview!
-3. **Real Scannable Order Tracker QR Code:**
-   - Displayed inside the **Live Order Status Tracker** modal and embedded onto **printed Cashier receipts** (`/?track=KMG-...`).
+- **Direct Bank Account Payments:** Receive KHQR payments directly into your **ABA Bank**, **ACLEDA Bank**, **Wing Bank**, **Chip Mong Bank**, or **Canadia Bank** account number using standard EMVCo Tag `29` / `30` (`00` Bank Identifier + `01` Bank Account Number + `02` Acquiring Bank).
+- **1-Click ABA / ACLEDA QR Image Import:** Inside **Owner Dashboard → Restaurant Profile**, upload the static Receive QR screenshot saved from **ABA Mobile** or **ACLEDA Mobile** (or paste the raw QR string). Kamong decodes your exact bank identifier, account number, account holder name, and currency automatically, then injects dynamic order totals + bill numbers + CRC-16 at checkout!
+- **SaaS Subscription Direct Bank Receiving:** Set either `PLATFORM_STATIC_KHQR=<your_aba_or_acleda_qr_string>` OR `PLATFORM_BAKONG_ID` + `PLATFORM_BANK_ACCOUNT` + `PLATFORM_ACQUIRING_BANK` in `.env`.
 
 ---
 
-## Upgrading an Existing Live Deployment on AWS EC2
-
-If you already deployed v1 to `~/kamong` on EC2, push v2 to GitHub and run:
+## Upgrade Your Live EC2 Server (Zero Data Loss)
 
 ```bash
 cd ~/kamong
@@ -33,27 +22,27 @@ npm install --omit=dev
 npm run db:migrate
 pm2 restart kamong-saas --update-env
 ```
-*(Running `npm run db:migrate` safely adds the new Bakong KHQR columns to `restaurants` without deleting any existing orders, menu items, or accounts.)*
 
----
+### Example `.env` for Direct ABA or ACLEDA Subscription Payments
 
-## Fresh Installation (Local or New Server)
-
-```bash
-cp .env.example .env
-# Edit .env to set DATABASE_URL, JWT_SECRET, and PLATFORM_BAKONG_ID
-docker compose up -d
-npm install
-npm run db:init
-npm start
+**ABA Bank Account:**
+```env
+PLATFORM_KHQR_TAG=29
+PLATFORM_BAKONG_ID=abaakhppxxx@abaa
+PLATFORM_BANK_ACCOUNT=001234567
+PLATFORM_ACQUIRING_BANK=ABA Bank
+PLATFORM_MERCHANT_NAME=MUT SORIYA
+PLATFORM_MERCHANT_CITY=Phnom Penh
+PLATFORM_KHQR_CURRENCY=USD
 ```
 
-### Pre-Seeded Demo Accounts (Password: `Pass1234!`)
-
-| Role | Email | Restaurant / Tenant | Plan |
-|---|---|---|---|
-| **Super Admin** | `admin@kamong.app` | Kamong SaaS Platform | All |
-| **Owner** | `owner@kamong.app` | Kamong Bistro (`kamong-bistro`) | Pro ($49/mo) |
-| **Cashier** | `cashier@kamong.app` | Kamong Bistro (`kamong-bistro`) | Pro ($49/mo) |
-| **Kitchen** | `kitchen@kamong.app` | Kamong Bistro (`kamong-bistro`) | Pro ($49/mo) |
-| **Owner (Starter)** | `mekong@kamong.app` | Mekong Noodle House (`mekong-noodle`) | Starter ($19/mo) |
+**ACLEDA Bank Account:**
+```env
+PLATFORM_KHQR_TAG=29
+PLATFORM_BAKONG_ID=aclbkhppxxx@aclb
+PLATFORM_BANK_ACCOUNT=YOUR_ACLEDA_ACCOUNT_NUMBER
+PLATFORM_ACQUIRING_BANK=ACLEDA Bank
+PLATFORM_MERCHANT_NAME=MUT SORIYA
+PLATFORM_MERCHANT_CITY=Phnom Penh
+PLATFORM_KHQR_CURRENCY=USD
+```

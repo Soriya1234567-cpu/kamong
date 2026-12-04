@@ -682,7 +682,10 @@
       state.onboardingKhqrString = khqr.qrString;
       document.getElementById("onboardMerchantLabel").textContent = `${khqr.merchantName} (${khqr.merchantCity})`;
       document.getElementById("checkoutAmountDisplay").textContent = formatKhqrAmount(khqr.amount, khqr.currency);
-      document.getElementById("onboardBakongIdLabel").textContent = `Bakong ID: ${khqr.bakongAccountId} • Ref: ${khqr.billRef}`;
+      const bankInfo = khqr.bankAccountNumber
+        ? `${khqr.acquiringBank || "Bank"} • Acc: ${khqr.bankAccountNumber}`
+        : `Bakong ID: ${khqr.bakongAccountId}`;
+      document.getElementById("onboardBakongIdLabel").textContent = `${bankInfo} • Ref: ${khqr.billRef}`;
       imgWrap.innerHTML = `<img src="${khqr.qrDataUrl}" alt="Bakong KHQR Code" class="w-full h-full object-contain rounded-xl" />`;
     } catch (err) {
       imgWrap.innerHTML = `<span class="text-xs text-rose-600 font-bold">${escapeHtml(err.message)}</span>`;

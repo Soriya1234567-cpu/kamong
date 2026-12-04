@@ -91,16 +91,26 @@ router.patch("/restaurants/current", authenticate, authorize("owner"), async (re
       openingHours,
       primaryColor,
       bakongAccountId,
+      khqrTag,
+      khqrBankAccount,
+      khqrAcquiringBank,
       khqrMerchantName,
       khqrMerchantCity,
       khqrCurrency,
       khrExchangeRate
     } = req.body || {};
 
+    const validTag = khqrTag && ["29", "30"].includes(String(khqrTag).trim()) ? String(khqrTag).trim() : null;
     const validCurrency = khqrCurrency && ["USD", "KHR"].includes(String(khqrCurrency).toUpperCase())
       ? String(khqrCurrency).toUpperCase()
       : null;
     const rateVal = khrExchangeRate ? Math.max(100, parseInt(khrExchangeRate, 10) || 4100) : null;
+
+    // Allow explicitly clearing bank account / acquiring bank when switching to Bakong Wallet
+    const bankAccProvided = khqrBankAccount !== undefined;
+    const bankAccClean = bankAccProvided ? String(khqrBankAccount || "").replace(/[\s-]+/g, "").trim() : null;
+    const acqBankProvided = khqrAcquiringBank !== undefined;
+    const acqBankClean = acqBankProvided ? String(khqrAcquiringBank || "").trim() : null;
 
     const { rows } = await pool.query(
       `UPDATE restaurants
@@ -113,12 +123,15 @@ router.patch("/restaurants/current", authenticate, authorize("owner"), async (re
            opening_hours = COALESCE($7, opening_hours),
            primary_color = COALESCE($8, primary_color),
            bakong_account_id = COALESCE($9, bakong_account_id),
-           khqr_merchant_name = COALESCE($10, khqr_merchant_name),
-           khqr_merchant_city = COALESCE($11, khqr_merchant_city),
-           khqr_currency = COALESCE($12, khqr_currency),
-           khr_exchange_rate = COALESCE($13, khr_exchange_rate),
+           khqr_tag = COALESCE($10, khqr_tag),
+           khqr_bank_account = CASE WHEN $11::boolean THEN NULLIF($12, '') ELSE khqr_bank_account END,
+           khqr_acquiring_bank = CASE WHEN $13::boolean THEN NULLIF($14, '') ELSE khqr_acquiring_bank END,
+           khqr_merchant_name = COALESCE($15, khqr_merchant_name),
+           khqr_merchant_city = COALESCE($16, khqr_merchant_city),
+           khqr_currency = COALESCE($17, khqr_currency),
+           khr_exchange_rate = COALESCE($18, khr_exchange_rate),
            updated_at = NOW()
-       WHERE id = $14
+       WHERE id = $19
        RETURNING *`,
       [
         name || null,
@@ -130,6 +143,11 @@ router.patch("/restaurants/current", authenticate, authorize("owner"), async (re
         openingHours || null,
         primaryColor || null,
         bakongAccountId ? String(bakongAccountId).trim() : null,
+        validTag,
+        bankAccProvided,
+        bankAccClean,
+        acqBankProvided,
+        acqBankClean,
         khqrMerchantName ? String(khqrMerchantName).trim().slice(0, 25) : null,
         khqrMerchantCity ? String(khqrMerchantCity).trim().slice(0, 15) : null,
         validCurrency,
@@ -137,7 +155,7 @@ router.patch("/restaurants/current", authenticate, authorize("owner"), async (re
         req.user.restaurantId
       ]
     );
-    return ok(res, rows[0], "Restaurant profile & Bakong KHQR settings updated");
+    return ok(res, rows[0], "Restaurant profile & Bank KHQR settings updated");
   } catch (err) {
     return next(err);
   }

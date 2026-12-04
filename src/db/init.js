@@ -35,7 +35,10 @@ async function initDatabase() {
     console.log("✅ PostgreSQL schema applied successfully.");
     await client.query(`
       ALTER TABLE restaurants
-        ADD COLUMN IF NOT EXISTS bakong_account_id VARCHAR(120) DEFAULT 'kamong_bistro@aba',
+        ADD COLUMN IF NOT EXISTS bakong_account_id VARCHAR(120) DEFAULT 'abaakhppxxx@abaa',
+        ADD COLUMN IF NOT EXISTS khqr_tag VARCHAR(4) DEFAULT '29',
+        ADD COLUMN IF NOT EXISTS khqr_bank_account VARCHAR(50),
+        ADD COLUMN IF NOT EXISTS khqr_acquiring_bank VARCHAR(60),
         ADD COLUMN IF NOT EXISTS khqr_merchant_name VARCHAR(60),
         ADD COLUMN IF NOT EXISTS khqr_merchant_city VARCHAR(40) DEFAULT 'Phnom Penh',
         ADD COLUMN IF NOT EXISTS khqr_currency VARCHAR(10) DEFAULT 'USD',

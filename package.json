@@ -1,6 +1,6 @@
 {
   "name": "kamong-saas-restaurant",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Kamong (កម្ម៉ង់) — Full-Stack Multi-Tenant Restaurant Ordering, Kitchen, Cashier, Finance, Real QR & Bakong KHQR SaaS Platform",
   "main": "src/server.js",
   "scripts": {
