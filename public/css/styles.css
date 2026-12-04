@@ -1,0 +1,140 @@
+:root {
+  --brand: #f97316;
+  --brand-dark: #ea580c;
+  --emerald: #10b981;
+  --ink: #0f172a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', 'Kantumruy Pro', system-ui, -apple-system, sans-serif;
+  color: #0f172a;
+  background-color: #fffbf7;
+  overflow-x: hidden;
+}
+
+/* Smooth page transitions */
+.view-section {
+  animation: fadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Floating & Steam 2D Animations */
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+}
+
+@keyframes floatDelay {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-7px); }
+}
+
+@keyframes steamRise {
+  0% { transform: translateY(6px) scaleY(0.8); opacity: 0; }
+  40% { opacity: 0.85; }
+  100% { transform: translateY(-18px) scaleY(1.2); opacity: 0; }
+}
+
+@keyframes pulseRing {
+  0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.45); }
+  70% { box-shadow: 0 0 0 12px rgba(249, 115, 22, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0); }
+}
+
+.animate-float {
+  animation: floatSlow 4.2s ease-in-out infinite;
+}
+
+.animate-float-delay {
+  animation: floatDelay 3.6s ease-in-out 0.8s infinite;
+}
+
+.steam-1 { animation: steamRise 2.4s ease-out infinite; }
+.steam-2 { animation: steamRise 2.4s ease-out 0.6s infinite; }
+.steam-3 { animation: steamRise 2.4s ease-out 1.2s infinite; }
+
+.pulse-brand {
+  animation: pulseRing 2.2s infinite;
+}
+
+/* Interactive Cards */
+.kamong-card {
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+.kamong-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 36px -12px rgba(15, 23, 42, 0.12);
+}
+
+/* Bouncy CTA Buttons (Gamified tactile feel) */
+.btn-3d {
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  box-shadow: 0 4px 0 rgba(154, 52, 18, 0.35);
+}
+.btn-3d:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 rgba(154, 52, 18, 0.35);
+}
+
+/* Dropdown styling */
+.nav-dropdown-menu {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px) scale(0.98);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.nav-dropdown:hover .nav-dropdown-menu,
+.nav-dropdown.open .nav-dropdown-menu {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Toast notifications */
+.toast-item {
+  animation: fadeSlideUp 0.25s ease forwards;
+}
+
+/* Print receipt helper */
+@media print {
+  body * { visibility: hidden; }
+  #receiptPrintArea, #receiptPrintArea * { visibility: visible; }
+  #receiptPrintArea {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 24px;
+    background: white;
+  }
+}
