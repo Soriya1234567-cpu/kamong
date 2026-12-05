@@ -226,6 +226,91 @@
       </div>`;
   }
 
+
+  function triggerExcelDownload(type) {
+    const token = getToken();
+    if (!token) return toast("Please sign in first", "warning");
+    fetch(`/api/v1/import/template/${encodeURIComponent(type)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then(async (resp) => {
+        if (!resp.ok) {
+          const j = await resp.json().catch(() => ({}));
+          throw new Error(j.error?.message || "Failed to download Excel template");
+        }
+        return resp.blob();
+      })
+      .then((blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `kamong-${type}-template.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast(`Downloaded kamong-${type}-template.xlsx`, "success");
+      })
+      .catch((err) => toast(err.message, "error"));
+  }
+
+  function openExcelImportPicker(type) {
+    state.pendingImportType = type;
+    const inp = document.getElementById("excelImportFileInput");
+    if (!inp) return toast("File picker not ready", "error");
+    inp.value = "";
+    inp.click();
+  }
+
+  async function handleExcelFileSelected(file) {
+    const type = state.pendingImportType;
+    if (!file || !type) return;
+    const modeSel = document.getElementById(`importMode_${type}`);
+    const mode = modeSel ? modeSel.value : "upsert";
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("mode", mode);
+
+    try {
+      toast("Importing spreadsheet rows...", "info");
+      const res = await upload(`/import/${encodeURIComponent(type)}`, fd);
+      const d = res.data || {};
+      toast(res.message || "Import complete", "success");
+
+      if (Array.isArray(d.errors) && d.errors.length > 0) {
+        const preview = d.errors.slice(0, 4).map((e) => `Row ${e.row}: ${e.message}`).join(" | ");
+        toast(`${d.errors.length} row(s) skipped — ${preview}`, "warning");
+      }
+
+      if (type === "menu") selectTab("owner-menu");
+      else if (type === "tables") selectTab("owner-tables");
+      else if (type === "inventory") selectTab("owner-inventory");
+      else if (type === "expenses") selectTab("owner-expenses");
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      state.pendingImportType = null;
+    }
+  }
+
+  function renderExcelToolbar(type, tabTarget) {
+    return `
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="importMode_${escapeHtml(type)}" class="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700">
+          <option value="upsert">${escapeHtml(t("import_mode_upsert"))}</option>
+          <option value="skip_duplicates">${escapeHtml(t("import_mode_skip"))}</option>
+        </select>
+        <button type="button" data-dl-excel="${escapeHtml(type)}" class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-extrabold inline-flex items-center gap-1.5 transition">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          <span>${escapeHtml(t("btn_dl_excel"))}</span>
+        </button>
+        <button type="button" data-imp-excel="${escapeHtml(type)}" data-imp-tab="${escapeHtml(tabTarget || "")}" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span>${escapeHtml(t("btn_import_excel"))}</span>
+        </button>
+      </div>`;
+  }
+
   // ==================== 1. SUPER ADMIN OVERVIEW & PENDING PAYMENTS QUEUE ====================
   async function renderAdminOverview(el, mode = "overview") {
     const res = await request("/admin/overview");
@@ -1432,6 +1517,16 @@
       try { await navigator.clipboard.writeText(txt); toast("Restaurant website link copied", "success"); } catch (_e) { toast(txt, "info"); }
     });
     document.getElementById("refreshWorkspaceBtn")?.addEventListener("click", () => selectTab(state.activeTab));
+    document.getElementById("excelImportFileInput")?.addEventListener("change", (e) => {
+      const f = e.target.files?.[0];
+      if (f) handleExcelFileSelected(f);
+    });
+    document.addEventListener("click", (e) => {
+      const dlBtn = e.target.closest("[data-dl-excel]");
+      if (dlBtn) { triggerExcelDownload(dlBtn.getAttribute("data-dl-excel")); return; }
+      const impBtn = e.target.closest("[data-imp-excel]");
+      if (impBtn) { openExcelImportPicker(impBtn.getAttribute("data-imp-excel")); return; }
+    });
     document.getElementById("logoutBtn")?.addEventListener("click", () => { clearSession(); state.me = null; state.activeTab = ""; toast("Signed out", "info"); showLogin(); });
     document.getElementById("closePosModalBtn")?.addEventListener("click", () => { const m = document.getElementById("posCheckoutModal"); m.classList.add("hidden"); m.classList.remove("flex"); });
     document.getElementById("closeReceiptBtn")?.addEventListener("click", () => { const m = document.getElementById("receiptModal"); m.classList.add("hidden"); m.classList.remove("flex"); });
