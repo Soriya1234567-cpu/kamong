@@ -15,8 +15,45 @@ const {
   requireActiveSubscription
 } = require("../middleware/auth");
 const { uploadReceiptPhoto } = require("../middleware/upload");
+const { notifyReceiptToTelegram, processPaymentAlertText, getBotConfig } = require("../services/telegramAutoMatch");
 
 const router = express.Router();
+
+async function allocateUniqueAmount(baseUsd, baseKhr, currency) {
+  if (currency === "USD") {
+    const usedRes = await pool.query(
+      `SELECT amount_paid FROM subscriptions
+       WHERE status = 'pending' AND currency = 'USD'
+         AND created_at >= NOW() - INTERVAL '4 hours'`
+    );
+    const used = new Set(usedRes.rows.map((r) => Number(r.amount_paid).toFixed(2)));
+    for (let cents = 1; cents <= 99; cents++) {
+      const candidate = Number((baseUsd + cents / 100).toFixed(2));
+      if (!used.has(candidate.toFixed(2))) {
+        return { uniqueUsd: candidate, uniqueKhr: baseKhr, suffix: cents };
+      }
+    }
+    const fallbackCents = Math.floor(1 + Math.random() * 99);
+    return { uniqueUsd: Number((baseUsd + fallbackCents / 100).toFixed(2)), uniqueKhr: baseKhr, suffix: fallbackCents };
+  }
+
+  // KHR unique suffix (+1 to +99 KHR)
+  const usedRes = await pool.query(
+    `SELECT amount_khr FROM subscriptions
+     WHERE status = 'pending' AND currency = 'KHR'
+       AND created_at >= NOW() - INTERVAL '4 hours'`
+  );
+  const used = new Set(usedRes.rows.map((r) => String(r.amount_khr)));
+  for (let delta = 1; delta <= 99; delta++) {
+    const candidate = Math.round(baseKhr + delta);
+    if (!used.has(String(candidate))) {
+      return { uniqueUsd: baseUsd, uniqueKhr: candidate, suffix: delta };
+    }
+  }
+  const fallbackDelta = Math.floor(1 + Math.random() * 99);
+  return { uniqueUsd: baseUsd, uniqueKhr: Math.round(baseKhr + fallbackDelta), suffix: fallbackDelta };
+}
+
 
 // GET /api/v1/plans — Public subscription tiers (Paid only, immediate payment required)
 router.get("/plans", async (_req, res, next) => {
@@ -237,19 +274,29 @@ router.get("/subscriptions/current", authenticate, authorize("owner", "cashier",
       )
     ]);
 
+    const platform = resolvePlatformKhqrConfig();
+    const botCfg = getBotConfig();
+
     let pendingWithQr = null;
     if (pending && pending.khqr_payload) {
       const qrDataUrl = await generateQrDataUrl(pending.khqr_payload, { width: 340, errorCorrectionLevel: "M" });
       pendingWithQr = {
         ...pending,
         amount_paid: toMoney(pending.amount_paid),
-        qrDataUrl
+        qrDataUrl,
+        abaPayLink: platform.abaPayLink,
+        merchantName: platform.merchantName,
+        bankAccountNumber: platform.bankAccountNumber,
+        acquiringBank: platform.acquiringBank,
+        bakongAccountId: platform.bakongAccountId
       };
     }
 
     return ok(res, {
       active,
       pending: pendingWithQr,
+      abaPayLink: platform.abaPayLink,
+      autoMatchEnabled: Boolean((botCfg.token && botCfg.channelId) || process.env.PAYMENT_WEBHOOK_SECRET),
       bakongApiEnabled: Boolean(String(process.env.BAKONG_API_TOKEN || "").trim()),
       usage: {
         tablesUsed: tablesCount.rows[0].cnt,
@@ -262,8 +309,7 @@ router.get("/subscriptions/current", authenticate, authorize("owner", "cashier",
   }
 });
 
-// POST /api/v1/subscriptions/initiate — Creates a PENDING subscription + real Dynamic Bakong KHQR (soriya_mut@bkrt)
-// Subscription stays PENDING and LOCKED until verified by Bakong Open API or approved by Super Admin!
+// POST /api/v1/subscriptions/initiate — Creates PENDING invoice with UNIQUE exact amount for Auto-Match + ABA KHQR + ABA Pay Link
 router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (req, res, next) => {
   try {
     const { planCode, billingMonths = 1, currency } = req.body || {};
@@ -275,10 +321,13 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
     if (!plan) return fail(res, 404, "NOT_FOUND", "Subscription plan not found");
 
     const platform = resolvePlatformKhqrConfig();
-    const chosenCurrency = String(currency || platform.defaultCurrency || "KHR").toUpperCase() === "USD" ? "USD" : "KHR";
-    const usdAmount = toMoney(Number(plan.price_monthly) * months);
-    const khrAmount = Math.round(usdAmount * platform.khrRate);
-    const khqrAmount = chosenCurrency === "KHR" ? khrAmount : usdAmount;
+    const chosenCurrency = String(currency || platform.defaultCurrency || "USD").toUpperCase() === "KHR" ? "KHR" : "USD";
+    const baseUsd = toMoney(Number(plan.price_monthly) * months);
+    const baseKhr = Math.round(baseUsd * platform.khrRate);
+
+    // Allocate unique cent / riel suffix so incoming ABA alert auto-matches 100% accurately
+    const { uniqueUsd, uniqueKhr } = await allocateUniqueAmount(baseUsd, baseKhr, chosenCurrency);
+    const khqrAmount = chosenCurrency === "KHR" ? uniqueKhr : uniqueUsd;
     const txRef = generateTxRef("KMG-SUB");
 
     const khqr = buildBakongKHQR({
@@ -298,7 +347,7 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
 
     const qrDataUrl = await generateQrDataUrl(khqr.qrString, { width: 340, errorCorrectionLevel: "M" });
 
-    // Cancel old unsubmitted pending attempts so the restaurant has one clean pending invoice
+    // Cancel old unsubmitted pending invoices for this restaurant
     await pool.query(
       `UPDATE subscriptions SET status = 'cancelled', updated_at = NOW()
        WHERE restaurant_id = $1 AND status = 'pending' AND receipt_url IS NULL`,
@@ -317,8 +366,8 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
         plan.id,
         chosenCurrency,
         months,
-        usdAmount,
-        khrAmount,
+        uniqueUsd,
+        uniqueKhr,
         txRef,
         khqr.md5,
         khqr.qrString
@@ -326,6 +375,8 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
     );
 
     const sub = rows[0];
+    const botCfg = getBotConfig();
+
     return ok(
       res,
       {
@@ -335,19 +386,23 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
         planName: plan.name,
         billingMonths: months,
         currency: chosenCurrency,
-        amountUsd: usdAmount,
-        amountKhr: khrAmount,
+        amountUsd: uniqueUsd,
+        amountKhr: uniqueKhr,
         displayAmount: khqrAmount,
         transactionRef: txRef,
         bakongAccountId: khqr.bakongAccountId,
+        bankAccountNumber: khqr.bankAccountNumber,
+        acquiringBank: khqr.acquiringBank,
         merchantName: khqr.merchantName,
         merchantCity: khqr.merchantCity,
+        abaPayLink: platform.abaPayLink,
         md5: khqr.md5,
         qrString: khqr.qrString,
         qrDataUrl,
+        autoMatchEnabled: Boolean((botCfg.token && botCfg.channelId) || process.env.PAYMENT_WEBHOOK_SECRET),
         bakongApiEnabled: Boolean(String(process.env.BAKONG_API_TOKEN || "").trim())
       },
-      "Bakong KHQR invoice created. Complete payment to activate your plan.",
+      "ABA KHQR invoice created with unique auto-match amount.",
       201
     );
   } catch (err) {
@@ -355,7 +410,32 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
   }
 });
 
-// POST /api/v1/subscriptions/:id/verify-bakong — Checks NBC Bakong Open API by MD5 and auto-activates ONLY if paid
+// GET /api/v1/subscriptions/:id/status — Polled by owner browser every 4s to detect instant auto-activation
+router.get("/subscriptions/:id/status", authenticate, authorize("owner"), async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT s.id, s.status, s.verified_by, s.starts_at, s.ends_at, r.slug AS restaurant_slug
+       FROM subscriptions s
+       JOIN restaurants r ON r.id = s.restaurant_id
+       WHERE s.id = $1 AND s.restaurant_id = $2`,
+      [req.params.id, req.user.restaurantId]
+    );
+    const sub = rows[0];
+    if (!sub) return fail(res, 404, "NOT_FOUND", "Subscription invoice not found");
+    return ok(res, {
+      id: sub.id,
+      status: sub.status,
+      paid: sub.status === "active",
+      verifiedBy: sub.verified_by || null,
+      restaurantSlug: sub.restaurant_slug,
+      endsAt: sub.ends_at
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/v1/subscriptions/:id/verify-bakong — Optional Bakong Open API check
 router.post("/subscriptions/:id/verify-bakong", authenticate, authorize("owner"), async (req, res, next) => {
   try {
     const { rows } = await pool.query(
@@ -367,66 +447,25 @@ router.post("/subscriptions/:id/verify-bakong", authenticate, authorize("owner")
     const sub = rows[0];
     if (!sub) return fail(res, 404, "NOT_FOUND", "Subscription invoice not found");
     if (sub.status === "active") {
-      return ok(res, { paid: true, status: "active", subscription: await getActiveSubscription(req.user.restaurantId) }, "Subscription is already active");
+      return ok(res, { paid: true, status: "active", subscription: await getActiveSubscription(req.user.restaurantId) }, "Subscription is active");
     }
-    if (sub.status !== "pending") {
-      return fail(res, 409, "CONFLICT", `Cannot verify subscription with status '${sub.status}'`);
-    }
-
     const check = await verifyBakongTransactionByMd5(sub.khqr_md5);
-    if (!check.enabled) {
-      return ok(res, {
-        paid: false,
-        bakongApiEnabled: false,
-        status: "pending",
-        message: "Automatic Bakong API polling is disabled. Upload your Bakong transfer slip below for Super Admin approval."
-      });
+    if (!check.enabled || !check.paid) {
+      return ok(res, { paid: false, bakongApiEnabled: check.enabled, status: "pending", message: check.rawMessage });
     }
-
-    if (!check.paid) {
-      return ok(res, {
-        paid: false,
-        bakongApiEnabled: true,
-        status: "pending",
-        message: check.rawMessage || "Waiting for Bakong payment confirmation..."
-      });
-    }
-
-    // Verified PAID by Bakong Open API -> activate inside transaction
     const days = (sub.billing_months || 1) * 30;
-    const txHash = check.transaction?.hash || check.transaction?.externalRef || sub.khqr_md5;
-
+    const txHash = check.transaction?.hash || sub.khqr_md5;
     await withTransaction(async (client) => {
-      await client.query(
-        `UPDATE subscriptions SET status = 'cancelled', updated_at = NOW()
-         WHERE restaurant_id = $1 AND status = 'active' AND id <> $2`,
-        [req.user.restaurantId, sub.id]
-      );
-      await client.query(
-        `UPDATE subscriptions
-         SET status = 'active',
-             verified_by = 'bakong_open_api',
-             bakong_tx_hash = $1,
-             starts_at = NOW(),
-             ends_at = NOW() + ($2 || ' days')::interval,
-             updated_at = NOW()
-         WHERE id = $3`,
-        [txHash, String(days), sub.id]
-      );
+      await client.query(`UPDATE subscriptions SET status = 'cancelled', updated_at = NOW() WHERE restaurant_id = $1 AND status = 'active' AND id <> $2`, [req.user.restaurantId, sub.id]);
+      await client.query(`UPDATE subscriptions SET status = 'active', verified_by = 'bakong_open_api', bakong_tx_hash = $1, starts_at = NOW(), ends_at = NOW() + ($2 || ' days')::interval, updated_at = NOW() WHERE id = $3`, [txHash, String(days), sub.id]);
     });
-
-    const active = await getActiveSubscription(req.user.restaurantId);
-    return ok(
-      res,
-      { paid: true, bakongApiEnabled: true, status: "active", subscription: active },
-      `Payment verified by Bakong! ${sub.plan_name} plan is now active.`
-    );
+    return ok(res, { paid: true, bakongApiEnabled: true, status: "active", subscription: await getActiveSubscription(req.user.restaurantId) }, "Payment verified");
   } catch (err) {
     return next(err);
   }
 });
 
-// POST /api/v1/subscriptions/:id/receipt — Owner uploads Bakong transfer slip for Super Admin verification
+// POST /api/v1/subscriptions/:id/receipt — Upload transfer slip (also pushes to Admin Telegram with 1-Tap Approve/Reject)
 router.post(
   "/subscriptions/:id/receipt",
   authenticate,
@@ -434,29 +473,36 @@ router.post(
   uploadReceiptPhoto.single("receipt"),
   async (req, res, next) => {
     try {
-      if (!req.file) {
-        return fail(res, 400, "VALIDATION_ERROR", "Please select a payment receipt image (JPG, PNG, or WEBP)");
-      }
+      if (!req.file) return fail(res, 400, "VALIDATION_ERROR", "Please select a payment receipt image (JPG, PNG, or WEBP)");
       const receiptUrl = `/uploads/receipts/${req.file.filename}`;
       const notes = String(req.body?.paymentNotes || "").trim();
 
       const { rows } = await pool.query(
         `UPDATE subscriptions
-         SET receipt_url = $1,
-             payment_notes = $2,
-             updated_at = NOW()
+         SET receipt_url = $1, payment_notes = $2, updated_at = NOW()
          WHERE id = $3 AND restaurant_id = $4 AND status = 'pending'
-         RETURNING id, status, transaction_ref, receipt_url, payment_notes`,
+         RETURNING *`,
         [receiptUrl, notes, req.params.id, req.user.restaurantId]
       );
-      if (!rows[0]) {
-        return fail(res, 404, "NOT_FOUND", "Pending subscription invoice not found");
-      }
+      if (!rows[0]) return fail(res, 404, "NOT_FOUND", "Pending subscription invoice not found");
+
+      const sub = rows[0];
+      const [restRes, planRes] = await Promise.all([
+        pool.query(`SELECT name, slug FROM restaurants WHERE id = $1`, [req.user.restaurantId]),
+        pool.query(`SELECT name FROM subscription_plans WHERE id = $1`, [sub.plan_id])
+      ]);
+
+      // Push receipt image + 1-Tap Approve/Reject buttons to Admin Telegram (non-blocking)
+      notifyReceiptToTelegram({
+        subscription: sub,
+        restaurant: restRes.rows[0],
+        planName: planRes.rows[0]?.name || "Plan"
+      }).catch((e) => console.warn("[Telegram Notify Error]:", e.message));
 
       return ok(
         res,
-        rows[0],
-        "Payment receipt uploaded. Your plan will activate as soon as the platform admin verifies your Bakong transfer."
+        { id: sub.id, status: sub.status, transaction_ref: sub.transaction_ref, receipt_url: sub.receipt_url },
+        "Receipt uploaded and sent for fast verification."
       );
     } catch (err) {
       return next(err);
@@ -464,6 +510,41 @@ router.post(
   }
 );
 
+// POST /api/v1/webhooks/payment-alert — Android Notification Forwarder (MacroDroid/Tasker) -> Auto-Match Engine
+router.post("/webhooks/payment-alert", async (req, res, next) => {
+  try {
+    const expectedSecret = String(process.env.PAYMENT_WEBHOOK_SECRET || "").trim();
+    if (!expectedSecret) {
+      return fail(res, 503, "WEBHOOK_NOT_CONFIGURED", "PAYMENT_WEBHOOK_SECRET is not set in .env");
+    }
+    const provided = String(req.headers["x-webhook-secret"] || req.query.secret || req.body?.secret || "").trim();
+    if (provided !== expectedSecret) {
+      return fail(res, 401, "UNAUTHORIZED", "Invalid webhook secret");
+    }
+
+    const alertText = String(req.body?.text || req.body?.message || req.body?.notification || "").trim();
+    if (!alertText) {
+      return fail(res, 400, "VALIDATION_ERROR", "text or message field is required");
+    }
+
+    const result = await processPaymentAlertText(alertText, "android_webhook_auto_match");
+    return ok(res, result, result.matched ? "Subscription auto-matched and activated!" : result.reason);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/v1/admin/test-auto-match — Super Admin live test of Auto-Match parser
+router.post("/admin/test-auto-match", authenticate, authorize("super_admin"), async (req, res, next) => {
+  try {
+    const text = String(req.body?.text || "").trim();
+    if (!text) return fail(res, 400, "VALIDATION_ERROR", "text is required (e.g. '$49.01 paid by SOKHA')");
+    const result = await processPaymentAlertText(text, "admin_auto_match_test");
+    return ok(res, result, result.matched ? "Matched & activated subscription!" : result.reason);
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // POST /api/v1/platform-contact — Public Contact Kamong SaaS inquiry form
 router.post("/platform-contact", async (req, res, next) => {

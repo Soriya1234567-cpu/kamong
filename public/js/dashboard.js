@@ -230,11 +230,15 @@
 
     const pendingTableHtml = `
       <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
-        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+        <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2">
-            <i data-lucide="clock" class="w-5 h-5 text-amber-600"></i>
-            <h2 class="font-extrabold text-base">Pending Bakong KHQR Payments (${pendingSubscriptions.length})</h2>
+            <i data-lucide="zap" class="w-5 h-5 text-emerald-600"></i>
+            <h2 class="font-extrabold text-base">Pending ABA / Bakong Payments (${pendingSubscriptions.length})</h2>
           </div>
+          <form id="adminTestAutoMatchForm" class="flex items-center gap-2">
+            <input name="text" required placeholder="Test alert (e.g. $49.01 paid by SOKHA)" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs w-64" />
+            <button type="submit" class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-extrabold transition">Test Auto-Match</button>
+          </form>
         </div>
         ${pendingSubscriptions.length === 0
           ? `<div class="p-10 text-center text-sm text-slate-500 font-semibold">No pending payments waiting for approval.</div>`
@@ -299,6 +303,15 @@
         </div>`;
     }
 
+    document.getElementById("adminTestAutoMatchForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = new FormData(e.target).get("text");
+      try {
+        const r = await request("/admin/test-auto-match", { method: "POST", body: { text } });
+        toast(r.message, r.data?.matched ? "success" : "warning");
+        if (r.data?.matched) selectTab(state.activeTab);
+      } catch (err) { toast(err.message, "error"); }
+    });
     el.querySelectorAll("[data-approve-sub]").forEach((btn) => btn.addEventListener("click", async () => {
       if (!confirm("Confirm that Bakong payment was received and activate this restaurant's plan?")) return;
       try { const r = await request(`/admin/subscriptions/${btn.getAttribute("data-approve-sub")}/approve`, { method: "PATCH" }); toast(r.message, "success"); selectTab(state.activeTab); }
@@ -974,11 +987,13 @@
         <div class="bg-white rounded-3xl border-2 border-amber-400 p-6 shadow-md grid lg:grid-cols-2 gap-6 items-center">
           <div class="rounded-3xl border border-slate-200 overflow-hidden text-center">
             <div class="khqr-red text-white py-2.5 font-black text-xs tracking-widest">KHQR • BAKONG PAYMENT</div>
-            <div class="p-4 bg-white space-y-2">
-              <div class="text-xs font-bold text-slate-500">${escapeHtml(pending.plan_name)} Plan (${pending.billing_months} month)</div>
-              <div class="text-2xl font-black text-slate-900">${pending.currency === "KHR" ? khr(pending.amount_khr) : money(pending.amount_paid)}</div>
-              <img src="${pending.qrDataUrl}" alt="Bakong KHQR" class="w-48 h-48 mx-auto rounded-xl border border-slate-200 p-1" />
-              <div class="text-[11px] font-mono text-slate-500">Ref: ${escapeHtml(pending.transaction_ref)}</div>
+            <div class="p-4 bg-white space-y-2.5">
+              <div class="text-xs font-bold text-slate-500">${escapeHtml(pending.plan_name)} Plan (${pending.billing_months} mo) • ${escapeHtml(pending.merchantName || "MUT SORIYA")}</div>
+              <div class="text-3xl font-black text-slate-900">${pending.currency === "KHR" ? khr(pending.amount_khr) : money(pending.amount_paid)}</div>
+              <div class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5">Pay this EXACT amount (including cents) for instant automatic activation.</div>
+              <img src="${pending.qrDataUrl}" alt="ABA KHQR" class="w-48 h-48 mx-auto rounded-xl border border-slate-200 p-1" />
+              <div class="text-[11px] font-mono text-slate-500">${pending.bankAccountNumber ? `${escapeHtml(pending.acquiringBank || "ABA Bank")} • Acc: ${escapeHtml(pending.bankAccountNumber)} • ` : ""}Ref: ${escapeHtml(pending.transaction_ref)}</div>
+              ${pending.abaPayLink ? `<a href="${escapeHtml(pending.abaPayLink)}" target="_blank" class="w-full py-2.5 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 transition"><i data-lucide="smartphone" class="w-4 h-4"></i><span>Pay Directly in ABA Mobile</span><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>` : ""}
             </div>
           </div>
           <div class="space-y-4">
@@ -1031,21 +1046,28 @@
         </table>
       </div>`;
 
-    if (pending && bakongApiEnabled) {
-      const checkPending = async (silent = false) => {
+    if (pending) {
+      const checkStatus = async () => {
         try {
-          const r = await request(`/subscriptions/${pending.id}/verify-bakong`, { method: "POST" });
+          const r = await request(`/subscriptions/${pending.id}/status`);
           if (r.data?.paid) {
             clearTimers();
-            toast("Payment verified by Bakong! Plan activated.", "success");
+            toast("Payment auto-matched! Your restaurant workspace is now unlocked.", "success");
             await loadSession();
-          } else if (!silent) {
-            toast(r.data?.message || "Payment not yet received in Bakong", "info");
           }
-        } catch (err) { if (!silent) toast(err.message, "error"); }
+        } catch (_e) {}
       };
-      document.getElementById("dashVerifyBakongBtn")?.addEventListener("click", () => checkPending(false));
-      state.bakongPollInterval = setInterval(() => checkPending(true), 5000);
+      state.bakongPollInterval = setInterval(checkStatus, 4000);
+
+      if (bakongApiEnabled) {
+        document.getElementById("dashVerifyBakongBtn")?.addEventListener("click", async () => {
+          try {
+            const r = await request(`/subscriptions/${pending.id}/verify-bakong`, { method: "POST" });
+            if (r.data?.paid) { clearTimers(); toast("Verified!", "success"); await loadSession(); }
+            else toast(r.data?.message || "Waiting for payment", "info");
+          } catch (err) { toast(err.message, "error"); }
+        });
+      }
     }
 
     document.getElementById("dashUploadReceiptForm")?.addEventListener("submit", async (e) => {

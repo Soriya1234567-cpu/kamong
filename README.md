@@ -1,19 +1,12 @@
-# Kamong (កម្ម៉ង់) v5 — Separated SaaS Platform & Dedicated Restaurant Websites
+# Kamong (កម្ម៉ង់) v6 — Automatic Payment Matching (ABA KHQR + ABA Pay Link + Telegram Bot)
 
-## Clean 3-Space Architecture
-1. **Kamong SaaS Website (`/` — `index.html`, `platform.js`):** Strictly about the Kamong system (Home, Features, Pricing, About Kamong, Contact Kamong, Register & Bakong KHQR Payment). No restaurant switcher, cart, or QR scanner clutter.
-2. **Dedicated Restaurant Customer Website (`/r/:slug` — `restaurant.html`, `restaurant.js`):** Each subscribed restaurant receives its own private customer storefront URL (e.g., `/r/ya-restaurant`) with only that restaurant's branding, Menu, Dine-In QR, Takeaway & Delivery (Google + Mobile Phone login), Reservations, Owner-managed About Page, and Contact.
-3. **Role-Based Staff & Super Admin Dashboard (`/dashboard.html`, `dashboard.js`):** Once Bakong KHQR payment is verified, Owners see a shareable **Open My Website** banner (`/r/:slug`) and manage Menu Photos, About Page Builder, Tables & Printable QR Cards, Kitchen Queue (KDS), Cashier POS, Inventory, Expenses, and Net Profit reports.
-
-## Full Bilingual English & Khmer (`Kantumruy Pro`)
-- Fixed Khmer typography rendering (`letter-spacing: 0`, generous `line-height`) so Khmer vowels and subscripts never clip.
-- Translated all SaaS plan cards, feature comparison table, onboarding modal, storefront forms, and dashboard actions cleanly in both English and Khmer.
-
-## Deploy on AWS EC2
-```bash
-cd ~/kamong
-git pull origin main
-npm install --omit=dev
-npm run db:reset
-pm2 restart kamong-saas --update-env
-```
+## How Auto-Match Works (Hands-Free Activation)
+1. **Unique Exact Amounts:** Each pending subscription gets a unique cent/riel suffix (e.g., `$49.01`, `$49.02`, or `200,901 KHR`) encoded directly into your dynamic **ABA Bank KHQR** (`003869603` — `MUT SORIYA`) alongside your **Pay Directly in ABA Mobile** link (`https://pay.ababank.com/oRF8/huko534t`).
+2. **Automatic Matching via Free ABA Merchant App + Telegram Channel:**
+   - Activate the free **ABA Merchant** app using your existing personal ABA Mobile account (no company license required).
+   - Link ABA Merchant payment notifications to a private **Telegram Channel** and add your Kamong Telegram Bot (`TELEGRAM_BOT_TOKEN`) as Channel Admin.
+   - Kamong's long-polling bot reads incoming ABA alerts (works on HTTP & HTTPS), matches the exact unique amount to the pending subscription in PostgreSQL, activates the restaurant automatically within 2 seconds, and sends you a Telegram confirmation.
+3. **Alternative Automatic Trigger (Android Notification Forwarder):**
+   - Forward ABA Mobile push notifications directly from Android (MacroDroid/Tasker) to `POST /api/v1/webhooks/payment-alert` with header `x-webhook-secret: <PAYMENT_WEBHOOK_SECRET>`.
+4. **Backup 1-Tap Approve in Telegram:**
+   - If a customer uploads a receipt slip instead, Kamong pushes the slip photo to your personal Telegram (`TELEGRAM_ADMIN_CHAT_ID`) with **Approve & Activate** and **Reject** inline buttons.

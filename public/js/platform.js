@@ -6,7 +6,7 @@
     plans: [],
     activeView: "home",
     onboardingPlan: null,
-    onboardingCurrency: "KHR",
+    onboardingCurrency: "USD",
     pendingSubscriptionId: null,
     bakongPollInterval: null
   };
@@ -121,7 +121,7 @@
     if (!raw) return;
     const plan = translatePlan(raw);
     state.onboardingPlan = plan;
-    state.onboardingCurrency = "KHR";
+    state.onboardingCurrency = "USD";
     state.pendingSubscriptionId = null;
     stopBakongPolling();
 
@@ -147,7 +147,6 @@
     if (!plan) return;
     stopBakongPolling();
     const imgWrap = document.getElementById("onboardKhqrImgWrap");
-    const statusBox = document.getElementById("onboardVerifyStatus");
     imgWrap.innerHTML = `<span class="text-xs text-slate-400 font-bold">Loading...</span>`;
 
     try {
@@ -159,21 +158,40 @@
       state.pendingSubscriptionId = inv.subscriptionId;
       document.getElementById("onboardMerchantLabel").textContent = `${inv.merchantName} (${inv.merchantCity})`;
       document.getElementById("checkoutAmountDisplay").textContent = formatKhqrAmount(inv.displayAmount, inv.currency);
-      document.getElementById("onboardBakongIdLabel").textContent = `Bakong ID: ${inv.bakongAccountId} • Ref: ${inv.transactionRef}`;
-      imgWrap.innerHTML = `<img src="${inv.qrDataUrl}" alt="Bakong KHQR" class="w-full h-full object-contain rounded-xl" />`;
+      const accInfo = inv.bankAccountNumber
+        ? `${inv.acquiringBank || "ABA Bank"} • Acc: ${inv.bankAccountNumber}`
+        : `Bakong ID: ${inv.bakongAccountId}`;
+      document.getElementById("onboardBakongIdLabel").textContent = `${accInfo} • Ref: ${inv.transactionRef}`;
+      imgWrap.innerHTML = `<img src="${inv.qrDataUrl}" alt="ABA KHQR" class="w-full h-full object-contain rounded-xl" />`;
+
+      const abaBtn = document.getElementById("onboardAbaPayLinkBtn");
+      if (abaBtn && inv.abaPayLink) {
+        abaBtn.href = inv.abaPayLink;
+        abaBtn.classList.remove("hidden");
+      }
 
       const checkBtn = document.getElementById("checkBakongNowBtn");
-      if (inv.bakongApiEnabled) {
-        checkBtn.classList.remove("hidden");
-        statusBox.textContent = t("onb_status_polling");
-        state.bakongPollInterval = setInterval(() => checkBakongPayment(true), 5000);
-      } else {
-        checkBtn.classList.add("hidden");
-        statusBox.textContent = t("onb_status_pending");
-      }
+      if (inv.bakongApiEnabled) checkBtn.classList.remove("hidden");
+      else checkBtn.classList.add("hidden");
+
+      // Poll subscription status every 4 seconds so Auto-Match or Telegram 1-Tap Approve unlocks immediately!
+      state.bakongPollInterval = setInterval(() => pollSubscriptionStatus(), 4000);
+      refreshIcons();
     } catch (err) {
       imgWrap.innerHTML = `<span class="text-xs text-rose-600 font-bold">${escapeHtml(err.message)}</span>`;
     }
+  }
+
+  async function pollSubscriptionStatus() {
+    if (!state.pendingSubscriptionId) return;
+    try {
+      const res = await request(`/subscriptions/${state.pendingSubscriptionId}/status`);
+      if (res.data?.paid) {
+        stopBakongPolling();
+        toast("Payment matched! Opening your restaurant workspace...", "success");
+        setTimeout(() => { window.location.href = "/dashboard.html"; }, 1000);
+      }
+    } catch (_err) {}
   }
 
   async function checkBakongPayment(silent = false) {
@@ -183,9 +201,9 @@
       if (res.data?.paid) {
         stopBakongPolling();
         toast("Payment verified! Redirecting to your restaurant dashboard...", "success");
-        setTimeout(() => { window.location.href = "/dashboard.html"; }, 1100);
+        setTimeout(() => { window.location.href = "/dashboard.html"; }, 1000);
       } else if (!silent) {
-        toast(res.data?.message || "Payment not yet received in Bakong", "info");
+        toast(res.data?.message || "Payment not yet received", "info");
       }
     } catch (err) {
       if (!silent) toast(err.message, "error");

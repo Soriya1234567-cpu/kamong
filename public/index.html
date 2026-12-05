@@ -319,20 +319,29 @@
       <div id="onboardStep2Box" class="hidden space-y-4">
         <div class="rounded-3xl border border-slate-200 overflow-hidden text-center shadow-sm">
           <div class="khqr-red text-white py-2.5 px-4 flex items-center justify-between">
-            <span class="font-black text-sm">KHQR • BAKONG</span>
+            <span class="font-black text-sm">KHQR • ABA BANK</span>
             <div class="inline-flex rounded-lg bg-black/20 p-0.5 text-[11px] font-extrabold">
-              <button type="button" data-onboard-curr="KHR" class="onboard-curr-btn px-2 py-0.5 rounded bg-white text-rose-600">KHR</button>
-              <button type="button" data-onboard-curr="USD" class="onboard-curr-btn px-2 py-0.5 rounded text-white">USD</button>
+              <button type="button" data-onboard-curr="USD" class="onboard-curr-btn px-2 py-0.5 rounded bg-white text-rose-600">USD</button>
+              <button type="button" data-onboard-curr="KHR" class="onboard-curr-btn px-2 py-0.5 rounded text-white">KHR</button>
             </div>
           </div>
-          <div class="p-4 bg-white space-y-2">
-            <div class="text-xs font-bold text-slate-500" id="onboardMerchantLabel">Soriya Mut (Phnom Penh)</div>
-            <div class="text-2xl font-black text-slate-900" id="checkoutAmountDisplay">-</div>
+          <div class="p-4 bg-white space-y-2.5">
+            <div class="text-xs font-bold text-slate-500" id="onboardMerchantLabel">MUT SORIYA (Phnom Penh)</div>
+            <div class="text-3xl font-black text-slate-900" id="checkoutAmountDisplay">-</div>
+            <div class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5" data-i18n="onb_exact_notice"></div>
             <div id="onboardKhqrImgWrap" class="w-48 h-48 mx-auto rounded-2xl border border-slate-200 p-2 bg-white flex items-center justify-center">
               <span class="text-xs text-slate-400 font-bold">Loading...</span>
             </div>
             <div class="text-[11px] font-mono text-slate-600" id="onboardBakongIdLabel"></div>
-            <div id="onboardVerifyStatus" class="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2" data-i18n="onb_status_pending"></div>
+            <a id="onboardAbaPayLinkBtn" href="#" target="_blank" class="hidden w-full py-2.5 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 transition shadow-sm">
+              <i data-lucide="smartphone" class="w-4 h-4"></i>
+              <span data-i18n="onb_pay_aba_link">Pay Directly in ABA Mobile</span>
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            </a>
+            <div id="onboardVerifyStatus" class="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center justify-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
+              <span data-i18n="onb_status_pending"></span>
+            </div>
           </div>
         </div>
 

@@ -184,20 +184,22 @@ function resolvePlatformKhqrConfig() {
         merchantName: process.env.PLATFORM_MERCHANT_NAME || parsed.merchantName || "Soriya Mut",
         merchantCity: process.env.PLATFORM_MERCHANT_CITY || parsed.merchantCity || "Phnom Penh",
         defaultCurrency: process.env.PLATFORM_KHQR_CURRENCY || parsed.currency || "KHR",
-        khrRate: parseInt(process.env.PLATFORM_KHR_RATE, 10) || 4100
+        khrRate: parseInt(process.env.PLATFORM_KHR_RATE, 10) || 4100,
+        abaPayLink: String(process.env.PLATFORM_ABA_PAY_LINK || "https://pay.ababank.com/oRF8/huko534t").trim()
       };
     } catch (_e) {}
   }
 
   return {
     merchantTag: process.env.PLATFORM_KHQR_TAG === "30" ? "30" : "29",
-    bakongAccountId: process.env.PLATFORM_BAKONG_ID || "soriya_mut@bkrt",
-    bankAccountNumber: process.env.PLATFORM_BANK_ACCOUNT || "",
-    acquiringBank: process.env.PLATFORM_ACQUIRING_BANK || "",
-    merchantName: process.env.PLATFORM_MERCHANT_NAME || "Soriya Mut",
+    bakongAccountId: process.env.PLATFORM_BAKONG_ID || "abaakhppxxx@abaa",
+    bankAccountNumber: process.env.PLATFORM_BANK_ACCOUNT !== undefined ? process.env.PLATFORM_BANK_ACCOUNT : "003869603",
+    acquiringBank: process.env.PLATFORM_ACQUIRING_BANK !== undefined ? process.env.PLATFORM_ACQUIRING_BANK : "ABA Bank",
+    merchantName: process.env.PLATFORM_MERCHANT_NAME || "MUT SORIYA",
     merchantCity: process.env.PLATFORM_MERCHANT_CITY || "Phnom Penh",
-    defaultCurrency: (process.env.PLATFORM_KHQR_CURRENCY || "KHR").toUpperCase(),
-    khrRate: parseInt(process.env.PLATFORM_KHR_RATE, 10) || 4100
+    defaultCurrency: (process.env.PLATFORM_KHQR_CURRENCY || "USD").toUpperCase(),
+    khrRate: parseInt(process.env.PLATFORM_KHR_RATE, 10) || 4100,
+    abaPayLink: String(process.env.PLATFORM_ABA_PAY_LINK || "https://pay.ababank.com/oRF8/huko534t").trim()
   };
 }
 

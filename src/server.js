@@ -18,6 +18,7 @@ const financeRoutes = require("./routes/finance.routes");
 const operationsRoutes = require("./routes/operations.routes");
 const qrRoutes = require("./routes/qr.routes");
 const uploadsRoutes = require("./routes/uploads.routes");
+const { startTelegramPolling } = require("./services/telegramAutoMatch");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -107,5 +108,6 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Kamong SaaS v5 running at http://localhost:${PORT}`);
+  console.log(`Kamong SaaS v6 (Auto-Match Ready) running at http://localhost:${PORT}`);
+  startTelegramPolling();
 });
