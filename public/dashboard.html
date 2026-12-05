@@ -77,7 +77,8 @@
 
   <!-- ==================== AUTHENTICATED DASHBOARD SHELL ==================== -->
   <div id="dashboardShell" class="hidden min-h-screen flex flex-col lg:flex-row">
-    <aside class="w-full lg:w-64 bg-slate-950 text-slate-200 flex flex-col shrink-0">
+    <div id="mobileSidebarBackdrop" class="fixed inset-0 bg-slate-950/60 z-30 hidden lg:hidden"></div>
+  <aside id="dashSidebar" class="w-full lg:w-64 bg-slate-950 text-slate-200 flex flex-col shrink-0">
       <div class="p-5 border-b border-slate-800 flex items-center justify-between">
         <div>
           <div class="font-black text-lg text-white">Kamong <span class="text-orange-500">កម្ម៉ង់</span></div>
@@ -112,7 +113,7 @@
 
     <div class="flex-1 flex flex-col min-w-0">
       <header class="bg-white border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
-        <div>
+        <div><button type="button" id="mobileMenuBtn" class="lg:hidden p-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shrink-0" aria-label="Menu"><i data-lucide="menu" class="w-5 h-5"></i></button>
           <h1 id="workspaceTitle" class="text-xl font-extrabold text-slate-900">Dashboard</h1>
           <p id="workspaceSubtitle" class="text-xs text-slate-500">Real-time PostgreSQL workspace</p>
         </div>

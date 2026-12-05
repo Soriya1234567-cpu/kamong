@@ -295,17 +295,17 @@
 
   function renderExcelToolbar(type, tabTarget) {
     return `
-      <div class="flex flex-wrap items-center gap-2">
-        <select id="importMode_${escapeHtml(type)}" class="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <select id="importMode_${escapeHtml(type)}" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
           <option value="upsert">${escapeHtml(t("import_mode_upsert"))}</option>
           <option value="skip_duplicates">${escapeHtml(t("import_mode_skip"))}</option>
         </select>
-        <button type="button" data-dl-excel="${escapeHtml(type)}" class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-extrabold inline-flex items-center gap-1.5 transition">
-          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+        <button type="button" data-dl-excel="${escapeHtml(type)}" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-extrabold inline-flex items-center gap-1 transition">
+          <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
           <span>${escapeHtml(t("btn_dl_excel"))}</span>
         </button>
-        <button type="button" data-imp-excel="${escapeHtml(type)}" data-imp-tab="${escapeHtml(tabTarget || "")}" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition">
-          <i data-lucide="upload" class="w-4 h-4"></i>
+        <button type="button" data-imp-excel="${escapeHtml(type)}" data-imp-tab="${escapeHtml(tabTarget || "")}" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-extrabold inline-flex items-center gap-1 transition">
+          <i data-lucide="upload" class="w-3.5 h-3.5"></i>
           <span>${escapeHtml(t("btn_import_excel"))}</span>
         </button>
       </div>`;
@@ -516,10 +516,20 @@
     const today = new Date().toISOString().slice(0, 10);
     const first = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
     const fromVal = el.dataset.from || first, toVal = el.dataset.to || today;
-    const [repRes, invRes] = await Promise.all([
-      request(`/reports/profit-summary?from=${encodeURIComponent(fromVal)}&to=${encodeURIComponent(toVal)}`),
-      request("/inventory").catch(() => ({ data: { lowStockCount: 0 } }))
+    const [summaryRes, expensesRes, menuRes, tablesRes, resvRes, staffRes] = await Promise.all([
+      request("/finance/summary").catch(() => ({ data: {} })),
+      request("/expenses").catch(() => ({ data: [] })),
+      request("/menu").catch(() => ({ data: [] })),
+      request("/tables").catch(() => ({ data: [] })),
+      request("/reservations").catch(() => ({ data: [] })),
+      request("/staff").catch(() => ({ data: [] }))
     ]);
+    const summary = summaryRes.data || {};
+    const expenses = expensesRes.data || [];
+    const items = menuRes.data || [];
+    const tables = tablesRes.data || [];
+    const resv = resvRes.data || [];
+    const staffList = staffRes.data || [];
     const r = repRes.data, lowStock = invRes.data?.lowStockCount || 0;
 
     el.innerHTML = `
@@ -536,9 +546,9 @@
           : `<span class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-4 h-4"></i><span>Inventory Healthy</span></span>`}
       </div>
       ${(() => {
-        const menuCount = (items.data || []).length;
-        const tableCount = (tables.data || []).length;
-        const staffCount = (staffList.data || []).length;
+        const menuCount = (Array.isArray(items) ? items : (items.data || [])).length;
+        const tableCount = (Array.isArray(tables) ? tables : (tables.data || [])).length;
+        const staffCount = (Array.isArray(staffList) ? staffList : (staffList.data || [])).length;
         const rObj = state.user?.restaurant || {};
         const hasAboutCustom = Boolean((rObj.about_story && rObj.about_story.length > 40) || rObj.about_hero_image);
         const hasProfileSet = Boolean(rObj.phone && rObj.opening_hours);
@@ -777,10 +787,10 @@
     const items = (await request("/menu")).data || [];
     let uploadedPhotoUrl = "";
 
-    el.innerHTML = `<div data-excel-card="menu" class="bg-white rounded-3xl border border-emerald-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"><div class="flex items-center gap-2.5"><div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></div><div><div class="text-xs font-black uppercase text-emerald-700">Bulk Excel (.XLSX / .CSV)</div><div class="text-sm font-extrabold text-slate-900">Bulk Import Menu Items</div></div></div>${renderExcelToolbar("menu", "owner-menu")}</div>
+    el.innerHTML = `${renderExcelToolbar("menu", "owner-menu")}</div>
       <form id="createMenuForm" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
         <div class="flex items-center justify-between">
-          <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-extrabold text-base text-slate-900">Add New Food / Drink Item</h2>${renderExcelToolbar("menu", "owner-menu")}</div>
+          <div class="flex flex-wrap items-center justify-between gap-3"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><h2 class="font-extrabold text-base text-slate-900">Add New Food / Drink Item</h2>${renderExcelToolbar("menu", "owner-menu")}</div>${renderExcelToolbar("menu", "owner-menu")}</div>
           <span class="text-xs text-slate-400 font-semibold">Upload a food photo directly (JPG, PNG, WEBP up to 5MB)</span>
         </div>
         <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -937,7 +947,7 @@
     const baseParam = encodeURIComponent(getOrigin());
     const { restaurantName, restaurantSlug, tables } = (await request(`/qr/tables/batch?baseUrl=${baseParam}`)).data;
 
-    el.innerHTML = `<div data-excel-card="tables" class="bg-white rounded-3xl border border-emerald-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"><div class="flex items-center gap-2.5"><div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></div><div><div class="text-xs font-black uppercase text-emerald-700">Bulk Excel (.XLSX / .CSV)</div><div class="text-sm font-extrabold text-slate-900">Bulk Import Tables & QR Codes</div></div></div>${renderExcelToolbar("tables", "owner-tables")}</div>
+    el.innerHTML = `${renderExcelToolbar("tables", "owner-tables")}</div>
       <div class="flex flex-wrap items-end justify-between gap-4 bg-white rounded-3xl border border-slate-200 p-5">
         <form id="addTableForm" class="flex flex-wrap items-end gap-3">
           <div><label class="block text-xs font-bold text-slate-600 mb-1">Table Number</label><input name="tableNumber" required placeholder="e.g. T09" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
@@ -1005,7 +1015,7 @@
       <form id="aboutBuilderForm" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-6 max-w-4xl">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
           <div>
-            <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-extrabold text-lg text-slate-900">About Page Builder</h2>${renderExcelToolbar("tables", "owner-tables")}</div>
+            <div class="flex flex-wrap items-center justify-between gap-3"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><h2 class="font-extrabold text-lg text-slate-900">About Page Builder</h2>${renderExcelToolbar("tables", "owner-tables")}</div>${renderExcelToolbar("tables", "owner-tables")}</div>
             <p class="text-xs text-slate-500">Customize your restaurant's public About page in English and Khmer, including cover photo, highlights, and gallery.</p>
           </div>
           <a href="/r/${encodeURIComponent(r.slug || "")}#about" target="_blank" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-800 inline-flex items-center gap-1.5"><span>${escapeHtml(t("btn_preview_about"))}</span><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>
@@ -1138,7 +1148,7 @@
   // ==================== 9. INVENTORY, 10. EXPENSES, 11. RESERVATIONS, 12. STAFF ====================
   async function renderOwnerInventory(el) {
     const { items, lowStockCount } = (await request("/inventory")).data;
-    el.innerHTML = `<div data-excel-card="inventory" class="bg-white rounded-3xl border border-emerald-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"><div class="flex items-center gap-2.5"><div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></div><div><div class="text-xs font-black uppercase text-emerald-700">Bulk Excel (.XLSX / .CSV)</div><div class="text-sm font-extrabold text-slate-900">Bulk Import Inventory Stock</div></div></div>${renderExcelToolbar("inventory", "owner-inventory")}</div><div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-extrabold text-slate-900">INVENTORY • Excel / CSV</span>${renderExcelToolbar("inventory", "owner-inventory")}</div>
+    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Inventory Bulk Excel</span>${renderExcelToolbar("inventory", "owner-inventory")}</div>${renderExcelToolbar("inventory", "owner-inventory")}</div><div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-extrabold text-slate-900">INVENTORY • Excel / CSV</span>${renderExcelToolbar("inventory", "owner-inventory")}</div>
       <form id="addInvForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
         <input name="itemName" required placeholder="Ingredient Name *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <input name="unit" required placeholder="Unit (kg, pcs)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
@@ -1155,7 +1165,7 @@
 
   async function renderOwnerExpenses(el) {
     const expenses = (await request("/expenses")).data || [], today = new Date().toISOString().slice(0, 10);
-    el.innerHTML = `<div data-excel-card="expenses" class="bg-white rounded-3xl border border-emerald-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"><div class="flex items-center gap-2.5"><div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></div><div><div class="text-xs font-black uppercase text-emerald-700">Bulk Excel (.XLSX / .CSV)</div><div class="text-sm font-extrabold text-slate-900">Bulk Import Operating Expenses</div></div></div>${renderExcelToolbar("expenses", "owner-expenses")}</div><div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-extrabold text-slate-900">EXPENSES • Excel / CSV</span>${renderExcelToolbar("expenses", "owner-expenses")}</div>
+    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Expenses Bulk Excel</span>${renderExcelToolbar("expenses", "owner-expenses")}</div>${renderExcelToolbar("expenses", "owner-expenses")}</div><div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-extrabold text-slate-900">EXPENSES • Excel / CSV</span>${renderExcelToolbar("expenses", "owner-expenses")}</div>
       <form id="addExpenseForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
         <input name="title" required placeholder="Expense Title *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <select name="category" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"><option value="cogs">COGS</option><option value="labor">Labor</option><option value="rent">Rent</option><option value="utility">Utility</option><option value="supplies">Supplies</option><option value="waste">Waste</option></select>
@@ -1527,6 +1537,16 @@
       const impBtn = e.target.closest("[data-imp-excel]");
       if (impBtn) { openExcelImportPicker(impBtn.getAttribute("data-imp-excel")); return; }
     });
+    const mobBtn = document.getElementById("mobileMenuBtn");
+    const mobSide = document.getElementById("dashSidebar");
+    const mobBack = document.getElementById("mobileSidebarBackdrop");
+    const toggleMob = (open) => {
+      if (!mobSide || !mobBack) return;
+      if (open) { mobSide.classList.remove("hidden"); mobBack.classList.remove("hidden"); }
+      else { mobSide.classList.add("hidden"); mobBack.classList.add("hidden"); }
+    };
+    mobBtn?.addEventListener("click", () => toggleMob(true));
+    mobBack?.addEventListener("click", () => toggleMob(false));
     document.getElementById("logoutBtn")?.addEventListener("click", () => { clearSession(); state.me = null; state.activeTab = ""; toast("Signed out", "info"); showLogin(); });
     document.getElementById("closePosModalBtn")?.addEventListener("click", () => { const m = document.getElementById("posCheckoutModal"); m.classList.add("hidden"); m.classList.remove("flex"); });
     document.getElementById("closeReceiptBtn")?.addEventListener("click", () => { const m = document.getElementById("receiptModal"); m.classList.add("hidden"); m.classList.remove("flex"); });
