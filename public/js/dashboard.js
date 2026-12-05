@@ -429,7 +429,7 @@
             <p class="text-xs text-slate-500">All promo codes default to 1st month only and 14-day validity. Set 100% for instant free 1st-month activation.</p>
           </div>
         </div>
-        <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div class="grid sm:grid-cols-2 lg:grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <input name="code" required placeholder="Code (e.g. LAUNCH50) *" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono uppercase font-bold" />
           <input name="discountPercent" type="number" step="0.01" min="1" max="100" required placeholder="Discount % (1-100) *" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
           <input name="validDays" type="number" min="1" max="365" value="14" required placeholder="Valid Days (14)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
@@ -578,7 +578,7 @@
         <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
           <div class="h-full bg-gradient-to-r from-orange-500 to-emerald-500 transition-all" style="width:${pctDone}%"></div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           ${steps.map((s, idx) => `
             <div class="rounded-2xl border ${s.done ? "border-emerald-200 bg-emerald-50/50" : "border-slate-200 bg-slate-50"} p-3.5 flex flex-col justify-between gap-2.5">
               <div class="flex items-start gap-2">
@@ -846,7 +846,7 @@
 
       <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden">
         <div class="overflow-x-auto">
-          <table class="w-full text-sm text-left">
+          <table class="w-full min-w-[640px] text-sm text-left">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500 font-extrabold">
               <tr><th class="px-5 py-3">Photo & Dish</th><th class="px-5 py-3">Category</th><th class="px-5 py-3">Price</th><th class="px-5 py-3">Unit Cost</th><th class="px-5 py-3">Status</th><th class="px-5 py-3 text-right">Actions</th></tr>
             </thead>
@@ -1214,7 +1214,7 @@
   async function renderOwnerStaff(el) {
     const staff = (await request("/staff")).data || [];
     el.innerHTML = `
-      <form id="addStaffForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+      <form id="addStaffForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
         <input name="name" required placeholder="Staff Name *" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <input name="email" type="email" required placeholder="Login Email *" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <input name="password" type="password" minlength="6" required placeholder="Password *" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
