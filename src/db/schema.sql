@@ -270,3 +270,16 @@ CREATE INDEX IF NOT EXISTS idx_payments_paid_at ON payments(restaurant_id, paid_
 CREATE INDEX IF NOT EXISTS idx_expenses_date_category ON expenses(restaurant_id, expense_date, category);
 CREATE INDEX IF NOT EXISTS idx_reservations_restaurant_date ON reservations(restaurant_id, reservation_date);
 CREATE INDEX IF NOT EXISTS idx_contact_restaurant_read ON contact_messages(restaurant_id, is_read);
+
+
+-- 16. Kamong SaaS Platform Contact Inquiries
+CREATE TABLE IF NOT EXISTS platform_inquiries (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    sender_name VARCHAR(120) NOT NULL,
+    sender_email VARCHAR(160) NOT NULL,
+    sender_phone VARCHAR(40),
+    restaurant_name VARCHAR(160),
+    message TEXT NOT NULL,
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

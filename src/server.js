@@ -35,7 +35,7 @@ app.get("/api/v1/health", async (_req, res) => {
       res,
       {
         status: "healthy",
-        service: "Kamong Multi-Tenant Restaurant SaaS API v4",
+        service: "Kamong Multi-Tenant Restaurant SaaS API v5",
         database: "connected",
         serverTime: dbRes.rows[0].server_time
       },
@@ -61,19 +61,40 @@ app.use("/api/v1/uploads", uploadsRoutes);
 // API 404 Handler
 app.use("/api", (_req, res) => fail(res, 404, "NOT_FOUND", "API endpoint not found"));
 
-// Static Frontend + Uploaded Images
 const publicDir = path.join(__dirname, "..", "public");
+
+// Legacy redirect: /?restaurant=slug&table=T01 -> /r/slug?table=T01
+app.get("/", (req, res, next) => {
+  if (req.query.restaurant) {
+    const slug = encodeURIComponent(String(req.query.restaurant).trim().toLowerCase());
+    const qs = new URLSearchParams();
+    if (req.query.table) qs.set("table", String(req.query.table));
+    if (req.query.track) qs.set("track", String(req.query.track));
+    const qStr = qs.toString();
+    return res.redirect(302, `/r/${slug}${qStr ? "?" + qStr : ""}`);
+  }
+  return next();
+});
+
+// Static Frontend + Uploaded Images
 app.use(express.static(publicDir));
 
+// Dedicated Restaurant Customer Website: /r/:slug
+app.get(["/r/:slug", "/r/:slug/*"], (_req, res) => {
+  res.sendFile(path.join(publicDir, "restaurant.html"));
+});
+
+// Staff & Super Admin Portal
 app.get(["/dashboard", "/staff", "/admin"], (_req, res) => {
   res.sendFile(path.join(publicDir, "dashboard.html"));
 });
 
+// Kamong SaaS Platform Landing Page
 app.get("*", (_req, res) => {
   res.sendFile(path.join(publicDir, "index.html"));
 });
 
-// Global Error Handler (including Multer upload errors)
+// Global Error Handler
 app.use((err, _req, res, _next) => {
   console.error("[Kamong API Error]:", err.message);
   if (err.code === "LIMIT_FILE_SIZE") {
@@ -86,5 +107,5 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Kamong SaaS v4 running at http://localhost:${PORT}`);
+  console.log(`Kamong SaaS v5 running at http://localhost:${PORT}`);
 });

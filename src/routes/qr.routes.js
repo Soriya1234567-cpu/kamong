@@ -58,7 +58,7 @@ router.get("/table", optionalAuth, resolveTenant, async (req, res, next) => {
     }
 
     const baseUrl = resolveBaseUrl(req);
-    const url = `${baseUrl}/?restaurant=${encodeURIComponent(req.restaurant.slug)}&table=${encodeURIComponent(table.table_number)}#menu`;
+    const url = `${baseUrl}/r/${encodeURIComponent(req.restaurant.slug)}?table=${encodeURIComponent(table.table_number)}#menu`;
 
     if (String(req.query.download).toLowerCase() === "true" || req.query.format === "png") {
       const pngBuffer = await generateQrPngBuffer(url, { width: 640, errorCorrectionLevel: "H" });
@@ -102,7 +102,7 @@ router.get("/tables/batch", optionalAuth, resolveTenant, async (req, res, next) 
     const baseUrl = resolveBaseUrl(req);
     const results = await Promise.all(
       rows.map(async (t) => {
-        const url = `${baseUrl}/?restaurant=${encodeURIComponent(req.restaurant.slug)}&table=${encodeURIComponent(t.table_number)}#menu`;
+        const url = `${baseUrl}/r/${encodeURIComponent(req.restaurant.slug)}?table=${encodeURIComponent(t.table_number)}#menu`;
         const qrDataUrl = await generateQrDataUrl(url, { width: 320, errorCorrectionLevel: "H" });
         return {
           id: t.id,
@@ -143,7 +143,7 @@ router.get("/order/:orderNumber", async (req, res, next) => {
     }
 
     const baseUrl = resolveBaseUrl(req);
-    const trackUrl = `${baseUrl}/?restaurant=${encodeURIComponent(rows[0].restaurant_slug)}&track=${encodeURIComponent(rows[0].order_number)}`;
+    const trackUrl = `${baseUrl}/r/${encodeURIComponent(rows[0].restaurant_slug)}?track=${encodeURIComponent(rows[0].order_number)}`;
     const qrDataUrl = await generateQrDataUrl(trackUrl, { width: 280, errorCorrectionLevel: "M" });
 
     return ok(res, {

@@ -464,10 +464,35 @@ router.post(
   }
 );
 
+
+// POST /api/v1/platform-contact — Public Contact Kamong SaaS inquiry form
+router.post("/platform-contact", async (req, res, next) => {
+  try {
+    const { senderName, senderEmail, senderPhone = "", restaurantName = "", message } = req.body || {};
+    if (!senderName || !senderEmail || !message) {
+      return fail(res, 400, "VALIDATION_ERROR", "Name, email, and message are required");
+    }
+    const { rows } = await pool.query(
+      `INSERT INTO platform_inquiries (sender_name, sender_email, sender_phone, restaurant_name, message)
+       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [
+        String(senderName).trim(),
+        String(senderEmail).trim().toLowerCase(),
+        String(senderPhone).trim(),
+        String(restaurantName).trim(),
+        String(message).trim()
+      ]
+    );
+    return ok(res, rows[0], "Thank you! Our Kamong team has received your inquiry.", 201);
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // ==================== SUPER ADMIN OVERVIEW & PAYMENT VERIFICATION QUEUE ====================
 router.get("/admin/overview", authenticate, authorize("super_admin"), async (_req, res, next) => {
   try {
-    const [restRes, mrrRes, orderRes, pendingRes] = await Promise.all([
+    const [restRes, mrrRes, orderRes, pendingRes, inqRes] = await Promise.all([
       pool.query(
         `SELECT r.id, r.name, r.slug, r.email, r.phone, r.is_active, r.created_at,
                 s.status AS sub_status, s.ends_at, s.payment_method, s.verified_by,
@@ -504,7 +529,8 @@ router.get("/admin/overview", authenticate, authorize("super_admin"), async (_re
          JOIN subscription_plans p ON p.id = s.plan_id
          WHERE s.status = 'pending'
          ORDER BY (s.receipt_url IS NOT NULL) DESC, s.created_at DESC`
-      )
+      ),
+      pool.query(`SELECT * FROM platform_inquiries ORDER BY created_at DESC LIMIT 30`)
     ]);
 
     return ok(res, {
@@ -517,6 +543,7 @@ router.get("/admin/overview", authenticate, authorize("super_admin"), async (_re
         platformGmv: toMoney(orderRes.rows[0].platform_gmv)
       },
       pendingSubscriptions: pendingRes.rows.map((s) => ({ ...s, amount_paid: toMoney(s.amount_paid) })),
+      platformInquiries: inqRes.rows,
       restaurants: restRes.rows.map((r) => ({ ...r, price_monthly: r.price_monthly ? toMoney(r.price_monthly) : 0 }))
     });
   } catch (err) {

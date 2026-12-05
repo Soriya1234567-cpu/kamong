@@ -3,7 +3,7 @@
     request, upload, getToken, setToken, setStoredUser, clearSession,
     money, khr, escapeHtml, toast, formatTimeAgo
   } = window.KamongAPI;
-  const { t, applyDomTranslations, onChange: onLangChange } = window.KamongI18n;
+  const { t, translatePlan, applyDomTranslations, onChange: onLangChange } = window.KamongI18n;
 
   const state = {
     me: null,
@@ -107,7 +107,19 @@
     document.getElementById("sidebarRestaurantName").textContent = me.restaurant ? me.restaurant.name : "Kamong Platform HQ";
 
     const storefrontLink = document.getElementById("viewStorefrontLink");
-    storefrontLink.href = me.restaurant ? `/?restaurant=${encodeURIComponent(me.restaurant.slug)}` : "/";
+    const restPath = me.restaurant ? `/r/${encodeURIComponent(me.restaurant.slug)}` : "/";
+    storefrontLink.href = restPath;
+    const liveBanner = document.getElementById("liveWebsiteBanner");
+    if (me.role !== "super_admin" && me.restaurant && me.subscription) {
+      const fullRestUrl = `${window.location.origin}${restPath}`;
+      liveBanner?.classList.remove("hidden");
+      const urlTxt = document.getElementById("liveWebsiteUrlText");
+      const openBtn = document.getElementById("openLiveWebsiteBtn");
+      if (urlTxt) urlTxt.textContent = fullRestUrl;
+      if (openBtn) openBtn.href = restPath;
+    } else {
+      liveBanner?.classList.add("hidden");
+    }
 
     const planBox = document.getElementById("sidebarPlanBox");
     const gateBanner = document.getElementById("subscriptionGateBanner");
@@ -243,9 +255,9 @@
                   </div>
                   <div class="flex flex-wrap items-center gap-2">
                     ${s.receipt_url
-                      ? `<a href="${escapeHtml(s.receipt_url)}" target="_blank" class="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-extrabold inline-flex items-center gap-1.5"><i data-lucide="image" class="w-3.5 h-3.5"></i><span>View Receipt Slip</span></a>`
+                      ? `<a href="${escapeHtml(s.receipt_url)}" target="_blank" class="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-extrabold inline-flex items-center gap-1.5"><i data-lucide="image" class="w-3.5 h-3.5"></i><span>${escapeHtml(t("btn_view_slip"))}</span></a>`
                       : `<span class="px-3 py-2 rounded-xl bg-amber-50 text-amber-700 text-xs font-bold">No receipt uploaded yet</span>`}
-                    <button data-approve-sub="${s.id}" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i><span>Approve & Activate</span></button>
+                    <button data-approve-sub="${s.id}" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i><span>${escapeHtml(t("btn_approve_activate"))}</span></button>
                     <button data-reject-sub="${s.id}" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-extrabold">Reject</button>
                   </div>
                 </div>`).join("")}
@@ -257,10 +269,10 @@
     } else {
       el.innerHTML = `
         <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">Registered Restaurants</div><div class="text-3xl font-black text-slate-900 mt-1">${kpis.totalRestaurants}</div></div>
-          <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">Active Paid Subscribers</div><div class="text-3xl font-black text-emerald-600 mt-1">${kpis.activeSubscribers}</div></div>
-          <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">Pending Payment Reviews</div><div class="text-3xl font-black text-amber-600 mt-1">${kpis.pendingPayments}</div></div>
-          <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">Monthly Recurring Revenue</div><div class="text-3xl font-black text-orange-600 mt-1">${money(kpis.monthlyRecurringRevenue)}</div></div>
+          <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_rest_total"))}</div><div class="text-3xl font-black text-slate-900 mt-1">${kpis.totalRestaurants}</div></div>
+          <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_active_subs"))}</div><div class="text-3xl font-black text-emerald-600 mt-1">${kpis.activeSubscribers}</div></div>
+          <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_pending_pay"))}</div><div class="text-3xl font-black text-amber-600 mt-1">${kpis.pendingPayments}</div></div>
+          <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_mrr"))}</div><div class="text-3xl font-black text-orange-600 mt-1">${money(kpis.monthlyRecurringRevenue)}</div></div>
         </div>
         ${pendingTableHtml}
         <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden">
@@ -367,7 +379,7 @@
         <div class="flex gap-2 text-xs font-black"><span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300">Pending: ${pending.length}</span><span class="px-3 py-1 rounded-full bg-orange-500/20 text-orange-300">Cooking: ${cooking.length}</span><span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300">Ready: ${ready.length}</span></div>
       </div>
       ${orders.length === 0
-        ? `<div class="bg-white rounded-3xl border border-slate-200 p-14 text-center space-y-2"><div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center"><i data-lucide="chef-hat" class="w-6 h-6"></i></div><div class="font-extrabold text-slate-800">Kitchen Queue Clear</div><div class="text-xs text-slate-500">New Dine-In QR, Pickup, and Delivery orders will appear here automatically.</div></div>`
+        ? `<div class="bg-white rounded-3xl border border-slate-200 p-14 text-center space-y-2"><div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center"><i data-lucide="chef-hat" class="w-6 h-6"></i></div><div class="font-extrabold text-slate-800">${escapeHtml(t("kds_empty"))}</div><div class="text-xs text-slate-500">New Dine-In QR, Pickup, and Delivery orders will appear here automatically.</div></div>`
         : `<div class="grid md:grid-cols-2 xl:grid-cols-3 gap-5">${orders.map((o) => `
           <div class="bg-white rounded-3xl border-2 ${o.status === "pending" ? "border-amber-300" : o.status === "cooking" ? "border-orange-400" : "border-emerald-300"} p-5 shadow-sm flex flex-col justify-between gap-4">
             <div class="space-y-3">
@@ -547,7 +559,7 @@
             <img id="newMenuPhotoPreview" src="" class="hidden w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0" />
             <div class="flex-1">
               <label class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-extrabold transition">
-                <i data-lucide="upload" class="w-3.5 h-3.5"></i><span>Upload Food Photo</span>
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i><span>${escapeHtml(t("btn_upload_photo"))}</span>
                 <input type="file" id="newMenuPhotoFile" accept="image/jpeg,image/png,image/webp" class="hidden" />
               </label>
               <span id="newMenuPhotoStatus" class="text-xs text-slate-500 ml-2">No photo uploaded yet</span>
@@ -555,7 +567,7 @@
           </div>
           <input name="imageUrl" id="newMenuImageUrl" placeholder="Or paste image URL" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
         </div>
-        <button type="submit" class="px-6 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs inline-flex items-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i><span>Create Menu Item</span></button>
+        <button type="submit" class="px-6 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs inline-flex items-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i><span>${escapeHtml(t("btn_create_item"))}</span></button>
       </form>
 
       <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden">
@@ -692,7 +704,7 @@
           <div><label class="block text-xs font-bold text-slate-600 mb-1">Seats</label><input name="seats" type="number" min="1" max="20" value="4" required class="w-24 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
           <button type="submit" class="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs">+ Add Table</button>
         </form>
-        <button id="openPrintQrSheetBtn" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs inline-flex items-center gap-2 transition"><i data-lucide="printer" class="w-4 h-4"></i><span>Print All Table QR Cards (${tables.length})</span></button>
+        <button id="openPrintQrSheetBtn" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs inline-flex items-center gap-2 transition"><i data-lucide="printer" class="w-4 h-4"></i><span>${escapeHtml(t("btn_print_qr_cards"))} (${tables.length})</span></button>
       </div>
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
         ${tables.map((tb) => `
@@ -756,7 +768,7 @@
             <h2 class="font-extrabold text-lg text-slate-900">About Page Builder</h2>
             <p class="text-xs text-slate-500">Customize your restaurant's public About page in English and Khmer, including cover photo, highlights, and gallery.</p>
           </div>
-          <a href="/?restaurant=${encodeURIComponent(r.slug || "")}#about" target="_blank" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-800 inline-flex items-center gap-1.5"><span>Preview Live About Page</span><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>
+          <a href="/r/${encodeURIComponent(r.slug || "")}#about" target="_blank" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-800 inline-flex items-center gap-1.5"><span>${escapeHtml(t("btn_preview_about"))}</span><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>
         </div>
 
         <!-- Cover Hero Image Upload -->
@@ -822,7 +834,7 @@
         </div>
 
         <button type="submit" class="px-7 py-3.5 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center gap-2 btn-3d">
-          <i data-lucide="save" class="w-4 h-4"></i><span>Publish About Page Changes</span>
+          <i data-lucide="save" class="w-4 h-4"></i><span>${escapeHtml(t("btn_publish_about"))}</span>
         </button>
       </form>`;
 
@@ -992,19 +1004,20 @@
 
       <!-- Plan Selector Cards -->
       <div class="grid md:grid-cols-3 gap-5">
-        ${state.plans.map((p) => {
+        ${state.plans.map((rawP) => {
+          const p = translatePlan(rawP);
           const isCurrent = active && active.plan_code === p.code;
           return `
           <div class="bg-white rounded-3xl border-2 ${isCurrent ? "border-emerald-500" : "border-slate-200"} p-6 flex flex-col justify-between space-y-4">
             <div class="space-y-2">
-              <div class="flex items-center justify-between"><h3 class="text-lg font-extrabold">${escapeHtml(p.name)}</h3>${isCurrent ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-black">ACTIVE</span>` : ""}</div>
-              <div class="text-3xl font-black">${money(p.priceMonthly)}<span class="text-xs font-bold text-slate-400">/mo</span></div>
-              <div class="text-xs font-bold text-rose-600">${khr(p.priceKhr)} via Bakong KHQR</div>
-              <ul class="space-y-1.5 text-xs text-slate-600 pt-2">${(p.features || []).map((f) => `<li class="flex items-start gap-1.5"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5"></i><span>${escapeHtml(f)}</span></li>`).join("")}</ul>
+              <div class="flex items-center justify-between"><h3 class="text-lg font-extrabold">${escapeHtml(p.displayName)}</h3>${isCurrent ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-black">${escapeHtml(t("status_active"))}</span>` : ""}</div>
+              <div class="text-3xl font-black">${money(p.priceMonthly)}<span class="text-xs font-bold text-slate-400"> ${escapeHtml(t("saas_per_month"))}</span></div>
+              <div class="text-xs font-bold text-rose-600">${khr(p.priceKhr)} • ${escapeHtml(t("saas_via_bakong"))}</div>
+              <ul class="space-y-1.5 text-xs text-slate-600 pt-2">${(p.displayFeatures || []).map((f) => `<li class="flex items-start gap-1.5"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5"></i><span>${escapeHtml(f)}</span></li>`).join("")}</ul>
             </div>
             <div class="flex gap-2">
-              <button data-init-sub="${p.code}:KHR" class="flex-1 py-2.5 rounded-xl khqr-red hover:opacity-95 text-white text-xs font-extrabold">Pay KHQR (KHR)</button>
-              <button data-init-sub="${p.code}:USD" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">Pay KHQR (USD)</button>
+              <button data-init-sub="${p.code}:KHR" class="flex-1 py-2.5 rounded-xl khqr-red hover:opacity-95 text-white text-xs font-extrabold">${escapeHtml(t("btn_pay_khr"))}</button>
+              <button data-init-sub="${p.code}:USD" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">${escapeHtml(t("btn_pay_usd"))}</button>
             </div>
           </div>`;
         }).join("")}
@@ -1116,8 +1129,8 @@
             <input type="hidden" name="khqrMerchantCity" id="setKhqrCity" value="${escapeHtml(r.khqr_merchant_city || "Phnom Penh")}" />
           </div>
           <div class="flex flex-wrap gap-3 pt-2">
-            <button type="submit" class="px-6 py-3 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs">Save Profile & KHQR Settings</button>
-            <button type="button" id="previewKhqrBtn" class="px-5 py-3 rounded-2xl khqr-red hover:opacity-95 text-white font-extrabold text-xs">Test Generate KHQR</button>
+            <button type="submit" class="px-6 py-3 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs">${escapeHtml(t("btn_save_profile"))}</button>
+            <button type="button" id="previewKhqrBtn" class="px-5 py-3 rounded-2xl khqr-red hover:opacity-95 text-white font-extrabold text-xs">${escapeHtml(t("btn_test_khqr"))}</button>
           </div>
         </form>
 
@@ -1189,6 +1202,11 @@
     });
 
     document.getElementById("goSubscribeTabBtn")?.addEventListener("click", () => selectTab("owner-subscription"));
+    document.getElementById("copyLiveWebsiteBtn")?.addEventListener("click", async () => {
+      const txt = document.getElementById("liveWebsiteUrlText")?.textContent || "";
+      if (!txt) return;
+      try { await navigator.clipboard.writeText(txt); toast("Restaurant website link copied", "success"); } catch (_e) { toast(txt, "info"); }
+    });
     document.getElementById("refreshWorkspaceBtn")?.addEventListener("click", () => selectTab(state.activeTab));
     document.getElementById("logoutBtn")?.addEventListener("click", () => { clearSession(); state.me = null; state.activeTab = ""; toast("Signed out", "info"); showLogin(); });
     document.getElementById("closePosModalBtn")?.addEventListener("click", () => { const m = document.getElementById("posCheckoutModal"); m.classList.add("hidden"); m.classList.remove("flex"); });

@@ -13,6 +13,7 @@ async function initDatabase() {
     if (isReset) {
       console.log("--reset detected: dropping all existing tables to remove all demo data...");
       await client.query(`
+        DROP TABLE IF EXISTS platform_inquiries CASCADE;
         DROP TABLE IF EXISTS contact_messages CASCADE;
         DROP TABLE IF EXISTS reservations CASCADE;
         DROP TABLE IF EXISTS inventory_items CASCADE;
@@ -33,7 +34,7 @@ async function initDatabase() {
 
     const schemaSql = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
     await client.query(schemaSql);
-    console.log("PostgreSQL v4 production schema applied.");
+    console.log("PostgreSQL v5 production schema applied.");
 
     // Seed Subscription Plans (Paid Only — Immediate Payment Required)
     const plansData = [

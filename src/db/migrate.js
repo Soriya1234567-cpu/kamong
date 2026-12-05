@@ -55,7 +55,19 @@ async function migrate() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
-    console.log("Kamong v4 migration completed safely.");
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS platform_inquiries (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        sender_name VARCHAR(120) NOT NULL,
+        sender_email VARCHAR(160) NOT NULL,
+        sender_phone VARCHAR(40),
+        restaurant_name VARCHAR(160),
+        message TEXT NOT NULL,
+        is_read BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    console.log("Kamong v5 migration completed safely.");
   } finally {
     client.release();
     await pool.end();
