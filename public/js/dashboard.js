@@ -513,108 +513,133 @@
 
   // ==================== 2. OWNER PROFIT & ANALYTICS ====================
   async function renderOwnerOverview(el) {
-    const today = new Date().toISOString().slice(0, 10);
-    const first = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
-    const fromVal = el.dataset.from || first, toVal = el.dataset.to || today;
-    const [summaryRes, expensesRes, menuRes, tablesRes, resvRes, staffRes] = await Promise.all([
-      request("/finance/summary").catch(() => ({ data: {} })),
-      request("/expenses").catch(() => ({ data: [] })),
-      request("/menu").catch(() => ({ data: [] })),
-      request("/tables").catch(() => ({ data: [] })),
-      request("/reservations").catch(() => ({ data: [] })),
-      request("/staff").catch(() => ({ data: [] }))
-    ]);
-    const summary = summaryRes.data || {};
-    const expenses = expensesRes.data || [];
-    const items = menuRes.data || [];
-    const tables = tablesRes.data || [];
-    const resv = resvRes.data || [];
-    const staffList = staffRes.data || [];
-    const r = repRes.data, lowStock = invRes.data?.lowStockCount || 0;
+    let summary = {};
+    let expenses = [];
+    let items = [];
+    let tables = [];
+    let resv = [];
+    let staffList = [];
+
+    try {
+      const [sR, eR, mR, tR, rR, stR] = await Promise.all([
+        request("/finance/summary").catch(() => ({ data: {} })),
+        request("/expenses").catch(() => ({ data: [] })),
+        request("/menu").catch(() => ({ data: [] })),
+        request("/tables").catch(() => ({ data: [] })),
+        request("/reservations").catch(() => ({ data: [] })),
+        request("/staff").catch(() => ({ data: [] }))
+      ]);
+      summary = sR?.data || sR || {};
+      expenses = Array.isArray(eR?.data) ? eR.data : (Array.isArray(eR) ? eR : []);
+      items = Array.isArray(mR?.data) ? mR.data : (Array.isArray(mR) ? mR : []);
+      tables = Array.isArray(tR?.data) ? tR.data : (Array.isArray(tR) ? tR : []);
+      resv = Array.isArray(rR?.data) ? rR.data : (Array.isArray(rR) ? rR : []);
+      staffList = Array.isArray(stR?.data) ? stR.data : (Array.isArray(stR) ? stR : []);
+    } catch (_) {}
+
+    const revenue = Number(summary.revenue ?? summary.totalRevenue ?? 0);
+    const cogs = Number(summary.cogs ?? summary.totalCogs ?? 0);
+    const opExpenses = Number(
+      summary.expenses ?? summary.operatingExpenses ?? summary.totalExpenses ??
+      expenses.reduce((acc, row) => acc + Number(row.amount || 0), 0)
+    );
+    const netProfit = Number(summary.netProfit ?? (revenue - cogs - opExpenses));
+    const ordersCount = Number(summary.ordersCount ?? summary.totalOrders ?? 0);
+
+    const menuCount = items.length;
+    const tableCount = tables.length;
+    const staffCount = staffList.length;
+    const rObj = state.user?.restaurant || {};
+    const hasAboutCustom = Boolean((rObj.about_story && rObj.about_story.length > 40) || rObj.about_hero_image);
+    const hasProfileSet = Boolean(rObj.phone && rObj.opening_hours);
+
+    const steps = [
+      { done: hasProfileSet, label: t("step_profile"), tab: "owner-settings", icon: "settings" },
+      { done: menuCount > 0, label: `${t("step_menu")} (${menuCount})`, tab: "owner-menu", icon: "utensils" },
+      { done: tableCount > 0, label: `${t("step_tables")} (${tableCount})`, tab: "owner-tables", icon: "qr-code" },
+      { done: hasAboutCustom, label: t("step_about"), tab: "owner-about", icon: "book-open" },
+      { done: staffCount > 1, label: `${t("step_staff")} (${staffCount})`, tab: "owner-staff", icon: "users" }
+    ];
+    const doneCount = steps.filter((s) => s.done).length;
+    const pctDone = Math.round((doneCount / steps.length) * 100);
+
+    const checklistHtml = (!state.checklistDismissed && doneCount < steps.length) ? `
+      <div class="bg-white rounded-3xl border border-orange-200 p-4 sm:p-6 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700 text-xs font-black">${doneCount} / ${steps.length}</span>
+              <h2 class="font-extrabold text-base text-slate-900">${escapeHtml(t("checklist_title"))}</h2>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">${escapeHtml(t("checklist_sub"))}</p>
+          </div>
+          <button type="button" id="dismissChecklistBtn" class="self-start sm:self-auto text-xs font-bold text-slate-400 hover:text-slate-700">${escapeHtml(t("checklist_dismiss"))}</button>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+          <div class="h-full bg-gradient-to-r from-orange-500 to-emerald-500 transition-all" style="width:${pctDone}%"></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          ${steps.map((s, idx) => `
+            <div class="rounded-2xl border ${s.done ? "border-emerald-200 bg-emerald-50/50" : "border-slate-200 bg-slate-50"} p-3.5 flex flex-col justify-between gap-2.5">
+              <div class="flex items-start gap-2">
+                <i data-lucide="${s.done ? "check-circle-2" : s.icon}" class="w-4 h-4 ${s.done ? "text-emerald-600" : "text-orange-500"} shrink-0 mt-0.5"></i>
+                <div class="text-xs font-extrabold ${s.done ? "text-emerald-950 line-through opacity-75" : "text-slate-900"}">${idx + 1}. ${escapeHtml(s.label)}</div>
+              </div>
+              <button type="button" data-jump-tab="${s.tab}" class="w-full py-1.5 rounded-xl ${s.done ? "bg-white border border-emerald-200 text-emerald-700" : "bg-slate-900 hover:bg-orange-600 text-white"} text-[11px] font-extrabold transition">${escapeHtml(t("btn_go_step"))}</button>
+            </div>`).join("")}
+        </div>
+      </div>` : "";
 
     el.innerHTML = `
-      <div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2 text-xs font-bold text-slate-600">
-          <span>Date Range:</span>
-          <input id="repFrom" type="date" value="${fromVal}" class="px-3 py-1.5 rounded-xl border border-slate-200" />
-          <span>to</span>
-          <input id="repTo" type="date" value="${toVal}" class="px-3 py-1.5 rounded-xl border border-slate-200" />
-          <button id="applyRepFilter" class="px-4 py-1.5 rounded-xl bg-slate-900 text-white font-extrabold">Apply</button>
+      ${checklistHtml}
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+          <div class="text-xs font-bold text-slate-500">Gross Revenue (${ordersCount} orders)</div>
+          <div class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">${money(revenue)}</div>
+          <div class="text-xs font-semibold text-slate-400 mt-1">${khr(Math.round(revenue * 4100))}</div>
         </div>
-        ${lowStock > 0
-          ? `<button data-tab-jump="owner-inventory" class="px-3.5 py-1.5 rounded-xl bg-rose-100 text-rose-700 text-xs font-extrabold inline-flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4"></i><span>${lowStock} Low-Stock Alert(s)</span></button>`
-          : `<span class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-4 h-4"></i><span>Inventory Healthy</span></span>`}
-      </div>
-      ${(() => {
-        const menuCount = (Array.isArray(items) ? items : (items.data || [])).length;
-        const tableCount = (Array.isArray(tables) ? tables : (tables.data || [])).length;
-        const staffCount = (Array.isArray(staffList) ? staffList : (staffList.data || [])).length;
-        const rObj = state.user?.restaurant || {};
-        const hasAboutCustom = Boolean((rObj.about_story && rObj.about_story.length > 40) || rObj.about_hero_image);
-        const hasProfileSet = Boolean(rObj.phone && rObj.opening_hours);
-        const steps = [
-          { done: hasProfileSet, label: t("step_profile"), tab: "owner-settings", icon: "settings" },
-          { done: menuCount > 0, label: `${t("step_menu")} (${menuCount})`, tab: "owner-menu", icon: "utensils" },
-          { done: tableCount > 0, label: `${t("step_tables")} (${tableCount})`, tab: "owner-tables", icon: "qr-code" },
-          { done: hasAboutCustom, label: t("step_about"), tab: "owner-about", icon: "book-open" },
-          { done: staffCount > 1, label: `${t("step_staff")} (${staffCount})`, tab: "owner-staff", icon: "users" }
-        ];
-        const doneCount = steps.filter((s) => s.done).length;
-        if (state.checklistDismissed || doneCount >= steps.length) return "";
-        const pctDone = Math.round((doneCount / steps.length) * 100);
-        return `
-          <div class="bg-white rounded-3xl border border-orange-200 p-6 shadow-sm space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700 text-xs font-black">${doneCount} / ${steps.length}</span>
-                  <h2 class="font-extrabold text-base text-slate-900">${escapeHtml(t("checklist_title"))}</h2>
-                </div>
-                <p class="text-xs text-slate-500 mt-1">${escapeHtml(t("checklist_sub"))}</p>
-              </div>
-              <button type="button" id="dismissChecklistBtn" class="text-xs font-bold text-slate-400 hover:text-slate-700">${escapeHtml(t("checklist_dismiss"))}</button>
-            </div>
-            <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
-              <div class="h-full bg-gradient-to-r from-orange-500 to-emerald-500 transition-all" style="width:${pctDone}%"></div>
-            </div>
-            <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              ${steps.map((s, idx) => `
-                <div class="rounded-2xl border ${s.done ? "border-emerald-200 bg-emerald-50/50" : "border-slate-200 bg-slate-50"} p-3.5 flex flex-col justify-between gap-2.5">
-                  <div class="flex items-start gap-2">
-                    <i data-lucide="${s.done ? "check-circle-2" : s.icon}" class="w-4 h-4 ${s.done ? "text-emerald-600" : "text-orange-500"} shrink-0 mt-0.5"></i>
-                    <div class="text-xs font-extrabold ${s.done ? "text-emerald-950 line-through opacity-75" : "text-slate-900"}">${idx + 1}. ${escapeHtml(s.label)}</div>
-                  </div>
-                  <button type="button" data-jump-tab="${s.tab}" class="w-full py-1.5 rounded-xl ${s.done ? "bg-white border border-emerald-200 text-emerald-700" : "bg-slate-900 hover:bg-orange-600 text-white"} text-[11px] font-extrabold transition">${escapeHtml(t("btn_go_step"))}</button>
-                </div>`).join("")}
-            </div>
-          </div>`;
-      })()}
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_revenue"))} (${r.paidOrdersCount})</div><div class="text-3xl font-black text-emerald-600 mt-1">${money(r.totalRevenue)}</div></div>
-        <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_expenses"))}</div><div class="text-3xl font-black text-rose-600 mt-1">${money(r.totalExpenses)}</div></div>
-        <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_profit"))}</div><div class="text-3xl font-black ${r.netProfit >= 0 ? "text-slate-900" : "text-rose-600"} mt-1">${money(r.netProfit)}</div></div>
-        <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_margin"))}</div><div class="text-3xl font-black text-orange-600 mt-1">${r.netProfitMarginPct}%</div></div>
-      </div>
-      <div class="grid lg:grid-cols-3 gap-6">
-        <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-200 p-6"><h3 class="font-extrabold text-sm text-slate-900 mb-4">Daily Revenue vs Operating Expenses</h3><canvas id="trendChart" height="120"></canvas></div>
-        <div class="bg-white rounded-3xl border border-slate-200 p-6"><h3 class="font-extrabold text-sm text-slate-900 mb-4">Expenses by Category</h3><canvas id="expensePieChart" height="190"></canvas></div>
-      </div>
-      <div class="bg-white rounded-3xl border border-slate-200 p-6">
-        <h3 class="font-extrabold text-sm text-slate-900 mb-3">Revenue by Payment Method</h3>
-        <div class="grid sm:grid-cols-3 gap-4">
-          <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-100"><div class="text-xs font-bold text-emerald-700">Cash</div><div class="text-2xl font-black text-emerald-900">${money(r.revenueByMethod.cash)}</div></div>
-          <div class="p-4 rounded-2xl bg-orange-50 border border-orange-100"><div class="text-xs font-bold text-orange-700">Bakong KHQR</div><div class="text-2xl font-black text-orange-900">${money(r.revenueByMethod.qr)}</div></div>
-          <div class="p-4 rounded-2xl bg-sky-50 border border-sky-100"><div class="text-xs font-bold text-sky-700">Card</div><div class="text-2xl font-black text-sky-900">${money(r.revenueByMethod.card)}</div></div>
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+          <div class="text-xs font-bold text-slate-500">Ingredient Cost (COGS)</div>
+          <div class="text-2xl sm:text-3xl font-black text-amber-600 mt-1">${money(cogs)}</div>
+          <div class="text-xs font-semibold text-slate-400 mt-1">${khr(Math.round(cogs * 4100))}</div>
         </div>
-      </div>`;
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+          <div class="text-xs font-bold text-slate-500">Operating Expenses</div>
+          <div class="text-2xl sm:text-3xl font-black text-rose-600 mt-1">${money(opExpenses)}</div>
+          <div class="text-xs font-semibold text-slate-400 mt-1">${khr(Math.round(opExpenses * 4100))}</div>
+        </div>
+        <div class="bg-white rounded-3xl p-5 border ${netProfit >= 0 ? "border-emerald-200" : "border-rose-200"} shadow-sm">
+          <div class="text-xs font-bold text-slate-500">Net Profit</div>
+          <div class="text-2xl sm:text-3xl font-black ${netProfit >= 0 ? "text-emerald-600" : "text-rose-600"} mt-1">${money(netProfit)}</div>
+          <div class="text-xs font-semibold text-slate-400 mt-1">${khr(Math.round(netProfit * 4100))}</div>
+        </div>
+      </div>
 
-    document.getElementById("applyRepFilter").addEventListener("click", () => { el.dataset.from = document.getElementById("repFrom").value; el.dataset.to = document.getElementById("repTo").value; selectTab("owner-overview"); });
-    if (window.Chart) {
-      const labels = r.dailyTrend.length ? r.dailyTrend.map((d) => d.day) : [today];
-      state.charts.push(new Chart(document.getElementById("trendChart"), { type: "bar", data: { labels, datasets: [{ label: "Revenue ($)", data: r.dailyTrend.length ? r.dailyTrend.map((d) => d.revenue) : [0], backgroundColor: "#10b981", borderRadius: 8 }, { label: "Expenses ($)", data: r.dailyTrend.length ? r.dailyTrend.map((d) => d.expenses) : [0], backgroundColor: "#f43f5e", borderRadius: 8 }] }, options: { responsive: true, plugins: { legend: { position: "bottom" } } } }));
-      const catEntries = Object.entries(r.expensesByCategory).filter(([, v]) => v > 0);
-      state.charts.push(new Chart(document.getElementById("expensePieChart"), { type: "doughnut", data: { labels: catEntries.length ? catEntries.map(([k]) => k.toUpperCase()) : ["No Expenses"], datasets: [{ data: catEntries.length ? catEntries.map(([, v]) => v) : [1], backgroundColor: ["#f97316", "#0ea5e9", "#8b5cf6", "#f59e0b", "#10b981", "#f43f5e"] }] }, options: { responsive: true, plugins: { legend: { position: "bottom" } } } }));
-    }
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+          <div class="text-xs font-bold text-slate-500">Active Menu Dishes</div>
+          <div class="text-2xl font-black text-slate-900 mt-1">${menuCount}</div>
+        </div>
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+          <div class="text-xs font-bold text-slate-500">Configured Tables</div>
+          <div class="text-2xl font-black text-slate-900 mt-1">${tableCount}</div>
+        </div>
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+          <div class="text-xs font-bold text-slate-500">Reservations / Inquiries</div>
+          <div class="text-2xl font-black text-slate-900 mt-1">${resv.length}</div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("dismissChecklistBtn")?.addEventListener("click", () => {
+      state.checklistDismissed = true;
+      localStorage.setItem("kamong_checklist_dismissed", "1");
+      selectTab("owner-overview");
+    });
+
+    el.querySelectorAll("[data-jump-tab]").forEach((b) => {
+      b.addEventListener("click", () => selectTab(b.getAttribute("data-jump-tab")));
+    });
   }
 
   // ==================== 3. KITCHEN QUEUE (KDS) ====================
@@ -790,11 +815,10 @@
     el.innerHTML = `${renderExcelToolbar("menu", "owner-menu")}</div>
       <form id="createMenuForm" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
         <div class="flex items-center justify-between">
-          <div class="flex flex-wrap items-center justify-between gap-3"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><h2 class="font-extrabold text-base text-slate-900">Add New Food / Drink Item</h2>${renderExcelToolbar("menu", "owner-menu")}</div>${renderExcelToolbar("menu", "owner-menu")}</div>
+          <div class="flex flex-wrap items-center justify-between gap-3">
           <span class="text-xs text-slate-400 font-semibold">Upload a food photo directly (JPG, PNG, WEBP up to 5MB)</span>
         </div>
-        <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <input name="name" required placeholder="Dish Name (EN) *" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+        <div class="g         <input name="name" required placeholder="Dish Name (EN) *" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
           <input name="nameKm" placeholder="Dish Name (Khmer)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
           <select name="category" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"><option value="mains">Mains</option><option value="drinks">Drinks</option><option value="sides">Sides</option><option value="desserts">Desserts</option></select>
           <input name="price" type="number" step="0.01" min="0" required placeholder="Selling Price ($)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
@@ -1015,10 +1039,8 @@
       <form id="aboutBuilderForm" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-6 max-w-4xl">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
           <div>
-            <div class="flex flex-wrap items-center justify-between gap-3"><div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><h2 class="font-extrabold text-lg text-slate-900">About Page Builder</h2>${renderExcelToolbar("tables", "owner-tables")}</div>${renderExcelToolbar("tables", "owner-tables")}</div>
-            <p class="text-xs text-slate-500">Customize your restaurant's public About page in English and Khmer, including cover photo, highlights, and gallery.</p>
-          </div>
-          <a href="/r/${encodeURIComponent(r.slug || "")}#about" target="_blank" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-800 inline-flex items-center gap-1.5"><span>${escapeHtml(t("btn_preview_about"))}</span><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="text-xs text-slate-500">Customize your restaurant's public About page in English and Khmer, including cover photo, highlights, anef="/r/${encodeURIComponent(r.slug || "")}#about" target="_blank" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-800 inline-flex items-center gap-1.5"><span>${escapeHtml(t("btn_preview_about"))}</span><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>
         </div>
 
         <!-- Cover Hero Image Upload -->
@@ -1148,7 +1170,7 @@
   // ==================== 9. INVENTORY, 10. EXPENSES, 11. RESERVATIONS, 12. STAFF ====================
   async function renderOwnerInventory(el) {
     const { items, lowStockCount } = (await request("/inventory")).data;
-    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Inventory Bulk Excel</span>${renderExcelToolbar("inventory", "owner-inventory")}</div>${renderExcelToolbar("inventory", "owner-inventory")}</div><div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-extrabold text-slate-900">INVENTORY • Excel / CSV</span>${renderExcelToolbar("inventory", "owner-inventory")}</div>
+    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Inventory Bulk Excel</span>${renderExcelToolbar("inventory", "owner-inventory")}</div></div>
       <form id="addInvForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
         <input name="itemName" required placeholder="Ingredient Name *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <input name="unit" required placeholder="Unit (kg, pcs)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
@@ -1165,7 +1187,7 @@
 
   async function renderOwnerExpenses(el) {
     const expenses = (await request("/expenses")).data || [], today = new Date().toISOString().slice(0, 10);
-    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Expenses Bulk Excel</span>${renderExcelToolbar("expenses", "owner-expenses")}</div>${renderExcelToolbar("expenses", "owner-expenses")}</div><div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-extrabold text-slate-900">EXPENSES • Excel / CSV</span>${renderExcelToolbar("expenses", "owner-expenses")}</div>
+    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Expenses Bulk Excel</span>${renderExcelToolbar("expenses", "owner-expenses")}</div></div>
       <form id="addExpenseForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
         <input name="title" required placeholder="Expense Title *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <select name="category" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"><option value="cogs">COGS</option><option value="labor">Labor</option><option value="rent">Rent</option><option value="utility">Utility</option><option value="supplies">Supplies</option><option value="waste">Waste</option></select>
