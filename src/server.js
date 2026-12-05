@@ -9,6 +9,7 @@ const { pool } = require("./config/db");
 const { ok, fail } = require("./utils/response");
 
 const authRoutes = require("./routes/auth.routes");
+const customerAuthRoutes = require("./routes/customerAuth.routes");
 const saasRoutes = require("./routes/saas.routes");
 const menuRoutes = require("./routes/menu.routes");
 const tablesRoutes = require("./routes/tables.routes");
@@ -53,6 +54,7 @@ app.get("/api/v1/health", async (_req, res) => {
 
 // 2. Mount All API Routes BEFORE 404 Handler
 app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/customer-auth", customerAuthRoutes);
 app.use("/api/v1", saasRoutes);
 app.use("/api/v1/menu", menuRoutes);
 app.use("/api/v1/tables", tablesRoutes);

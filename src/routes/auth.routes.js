@@ -206,7 +206,7 @@ router.get("/me", authenticate, async (req, res, next) => {
 
     if (req.user.restaurantId) {
       const rRes = await pool.query(
-        `SELECT id, name, slug, tagline, description, phone, email, address, opening_hours, primary_color, bakong_account_id, khqr_tag, khqr_bank_account, khqr_acquiring_bank, khqr_merchant_name, khqr_merchant_city, khqr_currency, khr_exchange_rate, is_active
+        `SELECT id, name, slug, tagline, description, phone, email, address, opening_hours, primary_color, bakong_account_id, khqr_tag, khqr_bank_account, khqr_acquiring_bank, khqr_merchant_name, khqr_merchant_city, khqr_currency, khr_exchange_rate, has_used_trial, is_active
          FROM restaurants WHERE id = $1`,
         [req.user.restaurantId]
       );

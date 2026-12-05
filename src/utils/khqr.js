@@ -289,9 +289,9 @@ function resolvePlatformKhqrConfig() {
   return {
     merchantTag: process.env.PLATFORM_KHQR_TAG === "30" ? "30" : "29",
     bakongAccountId: process.env.PLATFORM_BAKONG_ID || "abaakhppxxx@abaa",
-    bankAccountNumber: process.env.PLATFORM_BANK_ACCOUNT || "",
-    acquiringBank: process.env.PLATFORM_ACQUIRING_BANK || (process.env.PLATFORM_BANK_ACCOUNT ? "ABA Bank" : ""),
-    merchantName: process.env.PLATFORM_MERCHANT_NAME || "Kamong SaaS Platform",
+    bankAccountNumber: process.env.PLATFORM_BANK_ACCOUNT || "003869603",
+    acquiringBank: process.env.PLATFORM_ACQUIRING_BANK || "ABA Bank",
+    merchantName: process.env.PLATFORM_MERCHANT_NAME || "MUT SORIYA",
     merchantCity: process.env.PLATFORM_MERCHANT_CITY || "Phnom Penh",
     defaultCurrency: process.env.PLATFORM_KHQR_CURRENCY || "USD"
   };

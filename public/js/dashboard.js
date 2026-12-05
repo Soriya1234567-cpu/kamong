@@ -10,6 +10,7 @@
     toast,
     formatTimeAgo
   } = window.KamongAPI;
+  const { t, applyDomTranslations, onChange: onLangChange } = window.KamongI18n;
 
   const state = {
     me: null,
@@ -21,31 +22,46 @@
   };
 
   const ROLE_TABS = {
-    super_admin: [
-      { id: "admin-overview", label: "SaaS Platform Overview", icon: "globe" }
-    ],
+    super_admin: [{ id: "admin-overview", labelKey: "tab_admin_overview", icon: "globe" }],
     owner: [
-      { id: "owner-overview", label: "Profit & Analytics", icon: "bar-chart-3" },
-      { id: "kitchen-queue", label: "Kitchen Queue (KDS)", icon: "flame" },
-      { id: "cashier-pos", label: "Cashier POS & Tables", icon: "receipt" },
-      { id: "owner-menu", label: "Menu Management", icon: "utensils" },
-      { id: "owner-tables", label: "Tables & QR Codes", icon: "qr-code" },
-      { id: "owner-inventory", label: "Inventory & Alerts", icon: "package" },
-      { id: "owner-expenses", label: "Operating Expenses", icon: "wallet" },
-      { id: "owner-reservations", label: "Reservations & Inbox", icon: "mail" },
-      { id: "owner-staff", label: "Staff Accounts", icon: "users" },
-      { id: "owner-subscription", label: "Subscription & Plan", icon: "crown" },
-      { id: "owner-settings", label: "Restaurant Profile", icon: "settings" }
+      { id: "owner-overview", labelKey: "tab_owner_overview", icon: "bar-chart-3" },
+      { id: "kitchen-queue", labelKey: "tab_kitchen_queue", icon: "flame" },
+      { id: "cashier-pos", labelKey: "tab_cashier_pos", icon: "receipt" },
+      { id: "owner-menu", labelKey: "tab_owner_menu", icon: "utensils" },
+      { id: "owner-tables", labelKey: "tab_owner_tables", icon: "qr-code" },
+      { id: "owner-inventory", labelKey: "tab_owner_inventory", icon: "package" },
+      { id: "owner-expenses", labelKey: "tab_owner_expenses", icon: "wallet" },
+      { id: "owner-reservations", labelKey: "tab_owner_reservations", icon: "mail" },
+      { id: "owner-staff", labelKey: "tab_owner_staff", icon: "users" },
+      { id: "owner-subscription", labelKey: "tab_owner_subscription", icon: "crown" },
+      { id: "owner-settings", labelKey: "tab_owner_settings", icon: "settings" }
     ],
     cashier: [
-      { id: "cashier-pos", label: "Cashier POS & Tables", icon: "receipt" },
-      { id: "sales-history", label: "Sales & Payments", icon: "credit-card" },
-      { id: "owner-reservations", label: "Table Reservations", icon: "calendar-check" }
+      { id: "cashier-pos", labelKey: "tab_cashier_pos", icon: "receipt" },
+      { id: "sales-history", labelKey: "tab_sales_history", icon: "credit-card" },
+      { id: "owner-reservations", labelKey: "tab_owner_reservations", icon: "calendar-check" }
     ],
-    kitchen: [
-      { id: "kitchen-queue", label: "Live Kitchen Display", icon: "flame" }
-    ]
+    kitchen: [{ id: "kitchen-queue", labelKey: "tab_kitchen_queue", icon: "flame" }]
   };
+
+  const tabLabel = (tab) => (tab ? t(tab.labelKey, tab.id) : "Dashboard");
+
+  function renderOrderFulfillmentHtml(o) {
+    if (o.orderType === "dine_in") return `<div class="text-xs font-extrabold text-orange-600">🍽️ Table ${escapeHtml(o.tableNumber)}</div>`;
+    const isDeliv = o.fulfillmentType === "delivery";
+    const mapUrl = o.deliveryLat && o.deliveryLng ? `https://www.google.com/maps?q=${o.deliveryLat},${o.deliveryLng}` : "";
+    return `
+      <div class="space-y-1 mt-1">
+        <div class="text-xs font-extrabold ${isDeliv ? "text-sky-700" : "text-emerald-700"}">
+          ${isDeliv ? "🛵 DELIVERY" : "🛍️ PICKUP"} • ${escapeHtml(o.customerName)} ${o.customerPhone ? `(${escapeHtml(o.customerPhone)})` : ""}
+        </div>
+        ${o.deliveryAddress || o.deliverySangkat || o.deliveryNotes || mapUrl ? `<div class="p-2 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-900 space-y-0.5">
+          ${o.deliveryAddress || o.deliverySangkat ? `<div><strong>📍</strong> ${escapeHtml(o.deliveryAddress)} ${o.deliverySangkat ? "• " + escapeHtml(o.deliverySangkat) : ""}</div>` : ""}
+          ${o.deliveryNotes ? `<div class="text-sky-700">📝 ${escapeHtml(o.deliveryNotes)}</div>` : ""}
+          ${mapUrl ? `<a href="${mapUrl}" target="_blank" class="inline-block mt-1 px-2 py-0.5 rounded-lg bg-sky-600 text-white font-extrabold hover:bg-sky-700">${escapeHtml(t("pos_open_maps"))}</a>` : ""}
+        </div>` : ""}
+      </div>`;
+  }
 
 
   function getOrigin() {
@@ -112,25 +128,28 @@
     const storefrontLink = document.getElementById("viewStorefrontLink");
     storefrontLink.href = me.restaurant ? `/?restaurant=${encodeURIComponent(me.restaurant.slug)}` : "/";
 
-    // Subscription status pill
     const planBox = document.getElementById("sidebarPlanBox");
     const gateBanner = document.getElementById("subscriptionGateBanner");
+    const trialBanner = document.getElementById("trialCountdownBanner");
     if (me.role === "super_admin") {
-      planBox.classList.add("hidden");
-      gateBanner.classList.add("hidden");
+      planBox.classList.add("hidden"); gateBanner.classList.add("hidden"); trialBanner.classList.add("hidden");
     } else {
       planBox.classList.remove("hidden");
       if (me.subscription) {
-        document.getElementById("sidebarPlanName").textContent = me.subscription.plan_name;
-        document.getElementById("sidebarPlanName").className = "font-black text-emerald-400";
-        document.getElementById("sidebarPlanExpiry").textContent =
-          "Valid until " + new Date(me.subscription.ends_at).toLocaleDateString();
+        const isTrial = me.subscription.status === "trial";
+        document.getElementById("sidebarPlanName").textContent = isTrial ? `${me.subscription.plan_name} (7d Trial)` : me.subscription.plan_name;
+        document.getElementById("sidebarPlanName").className = isTrial ? "font-black text-amber-300" : "font-black text-emerald-400";
+        document.getElementById("sidebarPlanExpiry").textContent = isTrial ? `${me.subscription.days_remaining || 0} day(s) left • Free Trial` : "Valid until " + new Date(me.subscription.ends_at).toLocaleDateString();
         gateBanner.classList.add("hidden");
+        if (isTrial && me.role === "owner") {
+          trialBanner.classList.remove("hidden");
+          document.getElementById("trialCountdownText").textContent = `You have ${me.subscription.days_remaining || 0} day(s) remaining on your free Pro Trial (ends ${new Date(me.subscription.ends_at).toLocaleDateString()}).`;
+        } else trialBanner.classList.add("hidden");
       } else {
         document.getElementById("sidebarPlanName").textContent = "Inactive";
         document.getElementById("sidebarPlanName").className = "font-black text-rose-400";
-        document.getElementById("sidebarPlanExpiry").textContent = "Subscription required";
-        gateBanner.classList.remove("hidden");
+        document.getElementById("sidebarPlanExpiry").textContent = "Trial / Plan required";
+        gateBanner.classList.remove("hidden"); trialBanner.classList.add("hidden");
       }
     }
 
@@ -158,7 +177,7 @@
           : "text-slate-300 hover:bg-slate-800 hover:text-white"
       }">
         <i data-lucide="${t.icon}" class="w-4 h-4 shrink-0"></i>
-        <span>${escapeHtml(t.label)}</span>
+        <span>${escapeHtml(tabLabel(t))}</span>
       </button>`
       )
       .join("");
@@ -173,7 +192,7 @@
 
     const tabs = ROLE_TABS[state.me.role] || [];
     const tabMeta = tabs.find((t) => t.id === tabId);
-    document.getElementById("workspaceTitle").textContent = tabMeta ? tabMeta.label : "Dashboard";
+    document.getElementById("workspaceTitle").textContent = tabLabel(tabMeta);
     document.getElementById("workspaceSubtitle").textContent = state.me.restaurant
       ? `${state.me.restaurant.name} • Logged in as ${state.me.name} (${state.me.role})`
       : `Kamong Platform Super Admin • ${state.me.name}`;
@@ -375,19 +394,19 @@
 
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="bg-white rounded-3xl p-5 border border-slate-200">
-          <div class="text-xs font-bold text-slate-500">Total Revenue (${r.paidOrdersCount} paid)</div>
+          <div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_revenue"))} (${r.paidOrdersCount})</div>
           <div class="text-3xl font-black text-emerald-600 mt-1">${money(r.totalRevenue)}</div>
         </div>
         <div class="bg-white rounded-3xl p-5 border border-slate-200">
-          <div class="text-xs font-bold text-slate-500">Total Operating Expenses</div>
+          <div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_expenses"))}</div>
           <div class="text-3xl font-black text-rose-600 mt-1">${money(r.totalExpenses)}</div>
         </div>
         <div class="bg-white rounded-3xl p-5 border border-slate-200">
-          <div class="text-xs font-bold text-slate-500">Net Profit (PostgreSQL NUMERIC)</div>
+          <div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_profit"))}</div>
           <div class="text-3xl font-black ${r.netProfit >= 0 ? "text-slate-900" : "text-rose-600"} mt-1">${money(r.netProfit)}</div>
         </div>
         <div class="bg-white rounded-3xl p-5 border border-slate-200">
-          <div class="text-xs font-bold text-slate-500">Net Profit Margin</div>
+          <div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_margin"))}</div>
           <div class="text-3xl font-black text-orange-600 mt-1">${r.netProfitMarginPct}%</div>
         </div>
       </div>
@@ -489,9 +508,7 @@
             <div class="flex items-start justify-between gap-2">
               <div>
                 <div class="font-mono font-black text-base text-slate-900">${escapeHtml(o.orderNumber)}</div>
-                <div class="text-xs font-extrabold ${o.orderType === "dine_in" ? "text-orange-600" : "text-emerald-600"}">
-                  ${o.orderType === "dine_in" ? `🍽️ Table ${escapeHtml(o.tableNumber)}` : `🛍️ Takeaway • ${escapeHtml(o.customerName)}`}
-                </div>
+${renderOrderFulfillmentHtml(o)}
               </div>
               <div class="text-right">
                 <span class="px-2.5 py-1 rounded-full text-[11px] font-black uppercase border ${badgeColors[o.status]}">${o.status}</span>
@@ -518,17 +535,17 @@
           <div class="flex gap-2">
             ${
               o.status === "pending"
-                ? `<button data-kds-status="${o.id}:cooking" class="flex-1 py-3 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs btn-3d">🔥 Start Cooking</button>`
+                ? `<button data-kds-status="${o.id}:cooking" class="flex-1 py-3 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs btn-3d">${escapeHtml(t("kds_start_cooking"))}</button>`
                 : ""
             }
             ${
               o.status === "cooking"
-                ? `<button data-kds-status="${o.id}:ready" class="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md">✅ Mark Ready to Serve</button>`
+                ? `<button data-kds-status="${o.id}:ready" class="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md">${escapeHtml(t("kds_mark_ready"))}</button>`
                 : ""
             }
             ${
               o.status === "ready"
-                ? `<div class="w-full py-2.5 rounded-2xl bg-emerald-50 text-emerald-700 text-center text-xs font-extrabold">Waiting for Waiter / Pickup</div>`
+                ? `<div class="w-full py-2.5 rounded-2xl bg-emerald-50 text-emerald-700 text-center text-xs font-extrabold">${escapeHtml(t("kds_waiting"))}</div>`
                 : ""
             }
           </div>
@@ -539,7 +556,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900 text-white rounded-3xl p-4">
         <div class="flex items-center gap-3">
           <span class="w-3 h-3 rounded-full bg-emerald-400 animate-ping"></span>
-          <span class="font-extrabold text-sm">Live Kitchen Display System (FIFO Order) • Auto-refreshes every 8s</span>
+          <span class="font-extrabold text-sm">${escapeHtml(t("kds_header"))}</span>
         </div>
         <div class="flex gap-2 text-xs font-black">
           <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300">Pending: ${pending.length}</span>
@@ -590,7 +607,7 @@
     el.innerHTML = `
       <!-- Live Table Floor Plan -->
       <div class="space-y-3">
-        <h2 class="font-extrabold text-base text-slate-900">Live Restaurant Floor Plan</h2>
+        <h2 class="font-extrabold text-base text-slate-900">${escapeHtml(t("pos_floor_plan"))}</h2>
         <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
           ${tables
             .map((t) => {
@@ -616,7 +633,7 @@
       <!-- Active Unpaid Orders -->
       <div class="space-y-3">
         <div class="flex items-center justify-between">
-          <h2 class="font-extrabold text-base text-slate-900">Active Unpaid Orders (${orders.length})</h2>
+          <h2 class="font-extrabold text-base text-slate-900">${escapeHtml(t("pos_active_orders"))} (${orders.length})</h2>
         </div>
 
         ${
@@ -630,9 +647,7 @@
                     <div class="flex items-start justify-between gap-2">
                       <div>
                         <div class="font-mono font-black text-base text-slate-900">${escapeHtml(o.orderNumber)}</div>
-                        <div class="text-xs font-bold text-slate-500">
-                          ${o.orderType === "dine_in" ? `Table ${escapeHtml(o.tableNumber)}` : "Takeaway"} • ${escapeHtml(o.customerName)} • ${formatTimeAgo(o.createdAt)}
-                        </div>
+${renderOrderFulfillmentHtml(o)}<div class="text-[11px] font-semibold text-slate-400 mt-0.5">${formatTimeAgo(o.createdAt)}</div>
                       </div>
                       <span class="px-3 py-1 rounded-full text-xs font-black uppercase bg-slate-100 text-slate-800">${escapeHtml(o.status)}</span>
                     </div>
@@ -1027,8 +1042,9 @@
     el.innerHTML = `
       <form id="createMenuForm" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
         <h2 class="font-extrabold text-base">Add New Menu Item</h2>
-        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <input name="name" required placeholder="Dish Name *" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+        <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <input name="name" required placeholder="Dish Name (EN) *" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          <input name="nameKm" placeholder="ឈ្មោះម្ហូប (ខ្មែរ)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
           <select name="category" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
             <option value="mains">Mains</option>
             <option value="drinks">Drinks</option>
@@ -1646,9 +1662,13 @@
 
   async function renderOwnerSubscription(el) {
     const res = await request("/subscriptions/current");
-    const { active, usage, history } = res.data;
+    const { active, canStartTrial, usage, history } = res.data;
 
     el.innerHTML = `
+      ${canStartTrial ? `<div class="rounded-3xl bg-gradient-to-r from-emerald-600 to-teal-600 p-6 text-white flex flex-wrap items-center justify-between gap-4 shadow-lg">
+        <div class="space-y-1"><div class="text-xs font-black uppercase text-emerald-100">🎁 Free Trial Eligible</div><div class="text-xl font-extrabold">Try the Pro Package Free for 7 Days ($0 Today)</div><div class="text-xs text-emerald-50">Unlock up to 40 tables, 15 staff, Inventory Alerts & Profit Analytics immediately.</div></div>
+        <button id="dashStartTrialBtn" class="px-6 py-3 rounded-2xl bg-white hover:bg-emerald-50 text-emerald-800 font-extrabold text-sm shrink-0 shadow">🚀 Start 7-Day Free Pro Trial</button>
+      </div>` : ""}
       <div class="grid md:grid-cols-3 gap-4">
         <div class="bg-slate-900 text-white rounded-3xl p-6 space-y-2">
           <div class="text-xs font-bold text-slate-400 uppercase">Current Subscription</div>
@@ -1716,6 +1736,9 @@
       </div>
     `;
 
+    document.getElementById("dashStartTrialBtn")?.addEventListener("click", async () => {
+      try { const r = await request("/subscriptions/start-trial", { method: "POST" }); toast(r.message, "success"); await loadSession(); } catch (err) { toast(err.message, "error"); }
+    });
     el.querySelectorAll("[data-sub-khqr]").forEach((btn) => {
       btn.addEventListener("click", () => openSubKhqrCheckout(btn.getAttribute("data-sub-khqr")));
     });
@@ -2071,6 +2094,7 @@
     });
 
     document.getElementById("goSubscribeTabBtn")?.addEventListener("click", () => selectTab("owner-subscription"));
+    document.getElementById("upgradeFromTrialBtn")?.addEventListener("click", () => selectTab("owner-subscription"));
     document.getElementById("refreshWorkspaceBtn")?.addEventListener("click", () => selectTab(state.activeTab));
 
     document.getElementById("logoutBtn")?.addEventListener("click", () => {
@@ -2112,6 +2136,8 @@
     });
   }
 
+  applyDomTranslations();
+  onLangChange(() => { if (state.me) { renderSidebarNav(); selectTab(state.activeTab); } });
   bindEvents();
   loadSession();
 })();

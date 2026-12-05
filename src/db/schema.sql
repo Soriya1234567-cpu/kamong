@@ -1,11 +1,5 @@
--- ============================================================================
--- Kamong (កម្ម៉ង់) — Multi-Tenant SaaS PostgreSQL Schema
--- Compliant with Project Requirements Specification (NUMERIC(12,2), ACID, UUID)
--- ============================================================================
-
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- 1. SaaS Subscription Plans
 CREATE TABLE IF NOT EXISTS subscription_plans (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     code VARCHAR(30) NOT NULL UNIQUE CHECK (code IN ('starter', 'pro', 'enterprise')),
@@ -21,7 +15,6 @@ CREATE TABLE IF NOT EXISTS subscription_plans (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 2. Restaurants (Tenants)
 CREATE TABLE IF NOT EXISTS restaurants (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(160) NOT NULL,
@@ -42,20 +35,20 @@ CREATE TABLE IF NOT EXISTS restaurants (
     khqr_merchant_city VARCHAR(40) DEFAULT 'Phnom Penh',
     khqr_currency VARCHAR(10) NOT NULL DEFAULT 'USD' CHECK (khqr_currency IN ('USD', 'KHR')),
     khr_exchange_rate INT NOT NULL DEFAULT 4100 CHECK (khr_exchange_rate > 0),
+    has_used_trial BOOLEAN NOT NULL DEFAULT FALSE,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 3. Restaurant Subscriptions
 CREATE TABLE IF NOT EXISTS subscriptions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
     plan_id UUID NOT NULL REFERENCES subscription_plans(id) ON DELETE RESTRICT,
     status VARCHAR(20) NOT NULL DEFAULT 'active'
-        CHECK (status IN ('pending', 'active', 'expired', 'cancelled')),
+        CHECK (status IN ('pending', 'trial', 'active', 'expired', 'cancelled')),
     payment_method VARCHAR(30) NOT NULL DEFAULT 'khqr'
-        CHECK (payment_method IN ('khqr', 'card', 'bank_transfer')),
+        CHECK (payment_method IN ('khqr', 'card', 'bank_transfer', 'trial')),
     amount_paid NUMERIC(12, 2) NOT NULL CHECK (amount_paid >= 0),
     transaction_ref VARCHAR(80) NOT NULL UNIQUE,
     starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -63,7 +56,6 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 4. Staff, Owner & Super Admin Users
 CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     restaurant_id UUID REFERENCES restaurants(id) ON DELETE CASCADE,
@@ -75,7 +67,21 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 5. Restaurant Tables
+CREATE TABLE IF NOT EXISTS customers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(120) NOT NULL,
+    email VARCHAR(160) NOT NULL UNIQUE,
+    phone VARCHAR(40) NOT NULL,
+    password_hash TEXT NOT NULL,
+    address TEXT DEFAULT '',
+    sangkat VARCHAR(120) DEFAULT '',
+    location_notes TEXT DEFAULT '',
+    latitude NUMERIC(10, 7),
+    longitude NUMERIC(10, 7),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS tables (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
@@ -87,14 +93,15 @@ CREATE TABLE IF NOT EXISTS tables (
     UNIQUE (restaurant_id, table_number)
 );
 
--- 6. Menu Items
 CREATE TABLE IF NOT EXISTS menu_items (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
     name VARCHAR(160) NOT NULL,
+    name_km VARCHAR(180),
     category VARCHAR(30) NOT NULL
         CHECK (category IN ('mains', 'drinks', 'sides', 'desserts')),
     description TEXT,
+    description_km TEXT,
     image_url TEXT,
     price NUMERIC(12, 2) NOT NULL CHECK (price >= 0),
     unit_cost NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (unit_cost >= 0),
@@ -103,16 +110,23 @@ CREATE TABLE IF NOT EXISTS menu_items (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 7. Orders
 CREATE TABLE IF NOT EXISTS orders (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
     order_number VARCHAR(40) NOT NULL UNIQUE,
     order_type VARCHAR(20) NOT NULL DEFAULT 'dine_in'
         CHECK (order_type IN ('dine_in', 'takeaway')),
+    fulfillment_type VARCHAR(20) NOT NULL DEFAULT 'dine_in'
+        CHECK (fulfillment_type IN ('dine_in', 'pickup', 'delivery')),
     table_id UUID REFERENCES tables(id) ON DELETE SET NULL,
+    customer_id UUID REFERENCES customers(id) ON DELETE SET NULL,
     customer_name VARCHAR(120),
     customer_phone VARCHAR(40),
+    delivery_address TEXT,
+    delivery_sangkat VARCHAR(120),
+    delivery_notes TEXT,
+    delivery_lat NUMERIC(10, 7),
+    delivery_lng NUMERIC(10, 7),
     status VARCHAR(20) NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending', 'cooking', 'ready', 'served', 'paid', 'cancelled')),
     subtotal NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (subtotal >= 0),
@@ -122,7 +136,6 @@ CREATE TABLE IF NOT EXISTS orders (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 8. Order Line Items (Snapshots price & cost at order time)
 CREATE TABLE IF NOT EXISTS order_items (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     order_id UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -135,7 +148,6 @@ CREATE TABLE IF NOT EXISTS order_items (
     line_total NUMERIC(12, 2) NOT NULL CHECK (line_total >= 0)
 );
 
--- 9. Payments (Revenue Inflow)
 CREATE TABLE IF NOT EXISTS payments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
@@ -146,7 +158,6 @@ CREATE TABLE IF NOT EXISTS payments (
     paid_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 10. Operating Expenses
 CREATE TABLE IF NOT EXISTS expenses (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
@@ -160,7 +171,6 @@ CREATE TABLE IF NOT EXISTS expenses (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 11. Inventory Stock Items
 CREATE TABLE IF NOT EXISTS inventory_items (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
@@ -173,7 +183,6 @@ CREATE TABLE IF NOT EXISTS inventory_items (
     UNIQUE (restaurant_id, item_name)
 );
 
--- 12. Customer Table Reservations
 CREATE TABLE IF NOT EXISTS reservations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
@@ -189,7 +198,6 @@ CREATE TABLE IF NOT EXISTS reservations (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 13. Customer Contact Messages
 CREATE TABLE IF NOT EXISTS contact_messages (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
@@ -202,13 +210,14 @@ CREATE TABLE IF NOT EXISTS contact_messages (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Performance Indexes
 CREATE INDEX IF NOT EXISTS idx_subscriptions_restaurant_status ON subscriptions(restaurant_id, status, ends_at);
 CREATE INDEX IF NOT EXISTS idx_users_restaurant_role ON users(restaurant_id, role);
+CREATE INDEX IF NOT EXISTS idx_customers_email ON customers(email);
 CREATE INDEX IF NOT EXISTS idx_tables_restaurant ON tables(restaurant_id, status);
 CREATE INDEX IF NOT EXISTS idx_menu_restaurant_cat ON menu_items(restaurant_id, category, is_available);
 CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(restaurant_id, status, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_table_id ON orders(table_id);
+CREATE INDEX IF NOT EXISTS idx_orders_customer_id ON orders(customer_id);
 CREATE INDEX IF NOT EXISTS idx_payments_paid_at ON payments(restaurant_id, paid_at);
 CREATE INDEX IF NOT EXISTS idx_expenses_date_category ON expenses(restaurant_id, expense_date, category);
 CREATE INDEX IF NOT EXISTS idx_reservations_restaurant_date ON reservations(restaurant_id, reservation_date);

@@ -16,8 +16,10 @@ function mapMenu(row, includeCost = false) {
   const item = {
     id: row.id,
     name: row.name,
+    nameKm: row.name_km || row.name,
     category: row.category,
     description: row.description || "",
+    descriptionKm: row.description_km || row.description || "",
     imageUrl: row.image_url || "",
     price: toMoney(row.price),
     isAvailable: row.is_available,
@@ -66,7 +68,7 @@ router.get("/", optionalAuth, resolveTenant, async (req, res, next) => {
 // POST /api/v1/menu — Owner creates a menu item
 router.post("/", authenticate, requireActiveSubscription, authorize("owner"), async (req, res, next) => {
   try {
-    const { name, category, description = "", imageUrl = "", price, unitCost = 0, isAvailable = true } = req.body || {};
+    const { name, nameKm = "", category, description = "", descriptionKm = "", imageUrl = "", price, unitCost = 0, isAvailable = true } = req.body || {};
     if (!name || !category || price === undefined || Number(price) < 0) {
       return fail(res, 400, "VALIDATION_ERROR", "name, category, and non-negative price are required");
     }
@@ -75,14 +77,16 @@ router.post("/", authenticate, requireActiveSubscription, authorize("owner"), as
     }
 
     const { rows } = await pool.query(
-      `INSERT INTO menu_items (restaurant_id, name, category, description, image_url, price, unit_cost, is_available)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO menu_items (restaurant_id, name, name_km, category, description, description_km, image_url, price, unit_cost, is_available)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING *`,
       [
         req.user.restaurantId,
         String(name).trim(),
+        String(nameKm || name).trim(),
         String(category).toLowerCase(),
         String(description).trim(),
+        String(descriptionKm || description).trim(),
         String(imageUrl).trim(),
         toMoney(price),
         toMoney(unitCost),

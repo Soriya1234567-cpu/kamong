@@ -1,103 +1,54 @@
 window.KamongAPI = (() => {
   const BASE = "/api/v1";
+  const getToken = () => localStorage.getItem("kamong_token") || "";
+  const setToken = (t) => (t ? localStorage.setItem("kamong_token", t) : localStorage.removeItem("kamong_token"));
+  const getStoredUser = () => { try { return JSON.parse(localStorage.getItem("kamong_user") || "null"); } catch { return null; } };
+  const setStoredUser = (u) => (u ? localStorage.setItem("kamong_user", JSON.stringify(u)) : localStorage.removeItem("kamong_user"));
+  const clearSession = () => { localStorage.removeItem("kamong_token"); localStorage.removeItem("kamong_user"); };
 
-  function getToken() {
-    return localStorage.getItem("kamong_token") || "";
-  }
-
-  function setToken(token) {
-    if (token) localStorage.setItem("kamong_token", token);
-    else localStorage.removeItem("kamong_token");
-  }
-
-  function getStoredUser() {
-    try {
-      return JSON.parse(localStorage.getItem("kamong_user") || "null");
-    } catch {
-      return null;
-    }
-  }
-
-  function setStoredUser(user) {
-    if (user) localStorage.setItem("kamong_user", JSON.stringify(user));
-    else localStorage.removeItem("kamong_user");
-  }
-
-  function clearSession() {
-    localStorage.removeItem("kamong_token");
-    localStorage.removeItem("kamong_user");
-  }
+  const getCustomerToken = () => localStorage.getItem("kamong_customer_token") || "";
+  const setCustomerToken = (t) => (t ? localStorage.setItem("kamong_customer_token", t) : localStorage.removeItem("kamong_customer_token"));
+  const getStoredCustomer = () => { try { return JSON.parse(localStorage.getItem("kamong_customer") || "null"); } catch { return null; } };
+  const setStoredCustomer = (c) => (c ? localStorage.setItem("kamong_customer", JSON.stringify(c)) : localStorage.removeItem("kamong_customer"));
+  const clearCustomerSession = () => { localStorage.removeItem("kamong_customer_token"); localStorage.removeItem("kamong_customer"); };
 
   async function request(path, options = {}) {
-    const headers = {
-      "Content-Type": "application/json",
-      ...(options.headers || {})
-    };
-    const token = getToken();
-    if (token && !options.skipAuth) {
-      headers.Authorization = `Bearer ${token}`;
+    const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+    if (options.useCustomerAuth) {
+      const cTok = getCustomerToken();
+      if (cTok) headers.Authorization = `Bearer ${cTok}`;
+    } else if (!options.skipAuth) {
+      const token = getToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
     }
-    if (options.restaurantSlug) {
-      headers["x-restaurant-slug"] = options.restaurantSlug;
-    }
+    if (options.restaurantSlug) headers["x-restaurant-slug"] = options.restaurantSlug;
 
     const res = await fetch(`${BASE}${path}`, {
       method: options.method || "GET",
       headers,
       body: options.body ? JSON.stringify(options.body) : undefined
     });
-
-    const json = await res.json().catch(() => ({
-      success: false,
-      error: { code: "PARSE_ERROR", message: "Invalid JSON response from server" }
-    }));
-
+    const json = await res.json().catch(() => ({ success: false, error: { code: "PARSE_ERROR", message: "Invalid JSON response" } }));
     if (!res.ok || !json.success) {
       const err = new Error(json?.error?.message || `Request failed (${res.status})`);
-      err.status = res.status;
-      err.code = json?.error?.code || "ERROR";
-      err.payload = json;
+      err.status = res.status; err.code = json?.error?.code || "ERROR"; err.payload = json;
       throw err;
     }
     return json;
   }
 
-  function money(n) {
-    return "$" + Number(n || 0).toFixed(2);
-  }
-
-  function escapeHtml(str) {
-    return String(str ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  const money = (n) => "$" + Number(n || 0).toFixed(2);
+  const escapeHtml = (str) => String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
   function toast(message, type = "success") {
-    let container = document.getElementById("kamongToastContainer");
-    if (!container) {
-      container = document.createElement("div");
-      container.id = "kamongToastContainer";
-      container.className = "fixed bottom-5 right-5 z-[9999] flex flex-col gap-2 max-w-sm";
-      document.body.appendChild(container);
-    }
-    const colors = {
-      success: "bg-emerald-600 text-white border-emerald-500",
-      error: "bg-rose-600 text-white border-rose-500",
-      info: "bg-slate-900 text-white border-slate-700",
-      warning: "bg-amber-500 text-slate-950 border-amber-400"
-    };
+    let c = document.getElementById("kamongToastContainer");
+    if (!c) { c = document.createElement("div"); c.id = "kamongToastContainer"; c.className = "fixed bottom-5 right-5 z-[9999] flex flex-col gap-2 max-w-sm"; document.body.appendChild(c); }
+    const colors = { success: "bg-emerald-600 text-white border-emerald-500", error: "bg-rose-600 text-white border-rose-500", info: "bg-slate-900 text-white border-slate-700", warning: "bg-amber-500 text-slate-950 border-amber-400" };
     const el = document.createElement("div");
     el.className = `toast-item px-4 py-3 rounded-2xl shadow-xl border text-sm font-semibold flex items-center gap-2 ${colors[type] || colors.info}`;
     el.innerHTML = `<span>${escapeHtml(message)}</span>`;
-    container.appendChild(el);
-    setTimeout(() => {
-      el.style.opacity = "0";
-      el.style.transition = "opacity 0.25s ease";
-      setTimeout(() => el.remove(), 260);
-    }, 3400);
+    c.appendChild(el);
+    setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity 0.25s ease"; setTimeout(() => el.remove(), 260); }, 3500);
   }
 
   function formatTimeAgo(iso) {
@@ -110,16 +61,5 @@ window.KamongAPI = (() => {
     return new Date(iso).toLocaleDateString();
   }
 
-  return {
-    request,
-    getToken,
-    setToken,
-    getStoredUser,
-    setStoredUser,
-    clearSession,
-    money,
-    escapeHtml,
-    toast,
-    formatTimeAgo
-  };
+  return { request, getToken, setToken, getStoredUser, setStoredUser, clearSession, getCustomerToken, setCustomerToken, getStoredCustomer, setStoredCustomer, clearCustomerSession, money, escapeHtml, toast, formatTimeAgo };
 })();

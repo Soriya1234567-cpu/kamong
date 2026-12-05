@@ -163,3 +163,14 @@ body {
 .khqr-red {
   background-color: #e1232e;
 }
+
+/* Bilingual Khmer Typography (Kantumruy Pro) */
+html[lang="km"] body,
+body.lang-km,
+body.lang-km button,
+body.lang-km input,
+body.lang-km select,
+body.lang-km textarea {
+  font-family: 'Kantumruy Pro', 'Plus Jakarta Sans', system-ui, sans-serif !important;
+  line-height: 1.6;
+}

@@ -42,7 +42,7 @@ router.get("/restaurants/public", async (_req, res, next) => {
               r.address, r.opening_hours, r.primary_color,
               p.code AS plan_code, p.name AS plan_name
        FROM restaurants r
-       JOIN subscriptions s ON s.restaurant_id = r.id AND s.status = 'active' AND s.ends_at > NOW()
+       JOIN subscriptions s ON s.restaurant_id = r.id AND s.status IN ('active', 'trial') AND s.ends_at > NOW()
        JOIN subscription_plans p ON p.id = s.plan_id
        WHERE r.is_active = TRUE
        ORDER BY r.id, s.ends_at DESC`
@@ -166,6 +166,7 @@ router.get("/subscriptions/current", authenticate, authorize("owner", "cashier",
   try {
     const restaurantId = req.user.restaurantId;
     const active = await getActiveSubscription(restaurantId);
+    const restRow = (await pool.query(`SELECT has_used_trial FROM restaurants WHERE id = $1`, [restaurantId])).rows[0];
 
     const [tablesCount, staffCount, history] = await Promise.all([
       pool.query(`SELECT COUNT(*)::int AS cnt FROM tables WHERE restaurant_id = $1`, [restaurantId]),
@@ -185,6 +186,8 @@ router.get("/subscriptions/current", authenticate, authorize("owner", "cashier",
 
     return ok(res, {
       active,
+      canStartTrial: !active && !(restRow && restRow.has_used_trial),
+      hasUsedTrial: Boolean(restRow && restRow.has_used_trial),
       usage: {
         tablesUsed: tablesCount.rows[0].cnt,
         staffUsed: staffCount.rows[0].cnt
@@ -195,6 +198,34 @@ router.get("/subscriptions/current", authenticate, authorize("owner", "cashier",
       }))
     });
   } catch (err) {
+    return next(err);
+  }
+});
+
+
+// POST /api/v1/subscriptions/start-trial
+router.post("/subscriptions/start-trial", authenticate, authorize("owner"), async (req, res, next) => {
+  try {
+    const result = await withTransaction(async (client) => {
+      const restRes = await client.query(`SELECT id, name, has_used_trial FROM restaurants WHERE id = $1 FOR UPDATE`, [req.user.restaurantId]);
+      const rest = restRes.rows[0];
+      if (!rest) { const e = new Error("Restaurant not found"); e.statusCode = 404; e.code = "NOT_FOUND"; throw e; }
+      if (rest.has_used_trial) { const e = new Error("This restaurant has already used its 7-day Pro free trial."); e.statusCode = 409; e.code = "TRIAL_ALREADY_USED"; throw e; }
+      const proPlan = (await client.query(`SELECT * FROM subscription_plans WHERE code = 'pro'`)).rows[0];
+      await client.query(`UPDATE subscriptions SET status = 'cancelled' WHERE restaurant_id = $1 AND status IN ('active', 'trial')`, [rest.id]);
+      const txRef = generateTxRef("TRIAL7D");
+      const subRes = await client.query(
+        `INSERT INTO subscriptions (restaurant_id, plan_id, status, payment_method, amount_paid, transaction_ref, starts_at, ends_at)
+         VALUES ($1, $2, 'trial', 'trial', 0.00, $3, NOW(), NOW() + INTERVAL '7 days') RETURNING *`,
+        [rest.id, proPlan.id, txRef]
+      );
+      await client.query(`UPDATE restaurants SET has_used_trial = TRUE, updated_at = NOW() WHERE id = $1`, [rest.id]);
+      return { subscription: subRes.rows[0], plan: proPlan };
+    });
+    const active = await getActiveSubscription(req.user.restaurantId);
+    return ok(res, { subscription: active, transactionRef: result.subscription.transaction_ref }, "🎉 7-Day Free Pro Trial activated!", 201);
+  } catch (err) {
+    if (err.statusCode) return fail(res, err.statusCode, err.code || "ERROR", err.message);
     return next(err);
   }
 });
@@ -230,7 +261,7 @@ router.post("/subscriptions/checkout", authenticate, authorize("owner"), async (
       await client.query(
         `UPDATE subscriptions
          SET status = 'cancelled'
-         WHERE restaurant_id = $1 AND status = 'active'`,
+         WHERE restaurant_id = $1 AND status IN ('active', 'trial')`,
         [req.user.restaurantId]
       );
 
@@ -280,7 +311,7 @@ router.get("/admin/overview", authenticate, authorize("super_admin"), async (_re
          FROM restaurants r
          LEFT JOIN LATERAL (
            SELECT * FROM subscriptions
-           WHERE restaurant_id = r.id AND status = 'active' AND ends_at > NOW()
+           WHERE restaurant_id = r.id AND status IN ('active', 'trial') AND ends_at > NOW()
            ORDER BY ends_at DESC LIMIT 1
          ) s ON TRUE
          LEFT JOIN subscription_plans p ON p.id = s.plan_id
@@ -291,7 +322,7 @@ router.get("/admin/overview", authenticate, authorize("super_admin"), async (_re
                 COUNT(DISTINCT s.restaurant_id)::int AS active_subscribers
          FROM subscriptions s
          JOIN subscription_plans p ON p.id = s.plan_id
-         WHERE s.status = 'active' AND s.ends_at > NOW()`
+         WHERE s.status IN ('active', 'trial') AND s.ends_at > NOW()`
       ),
       pool.query(
         `SELECT COUNT(*)::int AS total_orders,

@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kamong Staff & SaaS Portal — Role-Based Dashboard</title>
+  <title>Kamong Staff & SaaS Portal — Bilingual Role Dashboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -15,213 +15,123 @@
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
 
-  <!-- ==================== LOGIN SCREEN ==================== -->
   <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-orange-950">
     <div class="max-w-4xl w-full grid md:grid-cols-5 bg-white rounded-[2rem] shadow-2xl overflow-hidden">
-      <!-- Left Branding Panel -->
       <div class="md:col-span-2 bg-gradient-to-br from-orange-500 to-amber-600 p-8 text-white flex flex-col justify-between">
         <div class="space-y-4">
-          <a href="/" class="inline-flex items-center gap-2 text-xs font-extrabold bg-white/20 px-3 py-1.5 rounded-full hover:bg-white/30 transition">
-            ← Back to Customer Site
-          </a>
-          <div class="pt-4">
-            <h1 class="text-3xl font-black tracking-tight">Kamong កម្ម៉ង់</h1>
-            <p class="text-orange-100 text-sm mt-1">Role-Based Restaurant OS & Multi-Tenant SaaS Dashboard</p>
+          <div class="flex items-center justify-between gap-2">
+            <a href="/" data-i18n="dash_back_site" class="inline-flex items-center gap-1.5 text-xs font-extrabold bg-white/20 px-3 py-1.5 rounded-full hover:bg-white/30 transition">← Back to Customer Site</a>
+            <button type="button" class="lang-toggle-btn px-3 py-1.5 rounded-full bg-white text-orange-700 text-xs font-extrabold shadow-sm">🇰🇭 ខ្មែរ</button>
           </div>
+          <div class="pt-4"><h1 class="text-3xl font-black tracking-tight">Kamong កម្ម៉ង់</h1><p class="text-orange-100 text-sm mt-1">Bilingual Role-Based Restaurant OS & Multi-Tenant SaaS</p></div>
           <div class="space-y-2.5 pt-4 text-xs font-semibold text-orange-50">
-            <div class="flex items-center gap-2"><i data-lucide="crown" class="w-4 h-4"></i> Owner: Profit, Menu, Inventory, Subscription</div>
-            <div class="flex items-center gap-2"><i data-lucide="receipt" class="w-4 h-4"></i> Cashier: Tables, POS Checkout, Receipts</div>
-            <div class="flex items-center gap-2"><i data-lucide="flame" class="w-4 h-4"></i> Kitchen: Live FIFO Ticket Display (KDS)</div>
+            <div class="flex items-center gap-2"><i data-lucide="crown" class="w-4 h-4"></i> Owner: Profit, Menu, Inventory, 7d Trial & KHQR</div>
+            <div class="flex items-center gap-2"><i data-lucide="receipt" class="w-4 h-4"></i> Cashier: Tables, POS Checkout, ABA KHQR</div>
+            <div class="flex items-center gap-2"><i data-lucide="flame" class="w-4 h-4"></i> Kitchen: Live FIFO Tickets & Delivery Info</div>
             <div class="flex items-center gap-2"><i data-lucide="shield" class="w-4 h-4"></i> Super Admin: SaaS Tenants & MRR</div>
           </div>
         </div>
-        <div class="text-[11px] text-orange-100/80 pt-6">
-          PostgreSQL ACID • JWT RBAC • Plan-Gated SaaS
-        </div>
+        <div class="text-[11px] text-orange-100/80 pt-6">PostgreSQL ACID • Direct ABA KHQR • EN / ខ្មែរ</div>
       </div>
 
-      <!-- Right Login Form -->
       <div class="md:col-span-3 p-8 space-y-6">
-        <div>
-          <h2 class="text-2xl font-extrabold text-slate-900">Staff & Owner Sign In</h2>
-          <p class="text-xs text-slate-500 mt-1">Sign in with your assigned role credentials to access your workspace.</p>
-        </div>
-
+        <div><h2 class="text-2xl font-extrabold text-slate-900" data-i18n="dash_signin_title">Staff & Owner Sign In</h2><p class="text-xs text-slate-500 mt-1" data-i18n="dash_signin_sub">Sign in with your assigned role credentials to access your workspace.</p></div>
         <form id="loginForm" class="space-y-4">
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Email Address</label>
-            <input id="loginEmail" type="email" required value="owner@kamong.app" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:border-orange-500 focus:outline-none" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Password</label>
-            <input id="loginPassword" type="password" required value="Pass1234!" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:border-orange-500 focus:outline-none" />
-          </div>
-          <button type="submit" id="loginSubmitBtn" class="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-sm transition shadow-md">
-            Sign In to Workspace →
-          </button>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="dash_email">Email Address</label><input id="loginEmail" type="email" required value="owner@kamong.app" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:border-orange-500 focus:outline-none" /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="dash_password">Password</label><input id="loginPassword" type="password" required value="Pass1234!" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:border-orange-500 focus:outline-none" /></div>
+          <button type="submit" id="loginSubmitBtn" data-i18n="dash_signin_btn" class="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-sm transition shadow-md">Sign In to Workspace →</button>
         </form>
-
-        <!-- Quick Demo Role Switcher -->
         <div class="border-t border-slate-100 pt-4 space-y-2.5">
-          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">1-Click Demo Role Accounts (Password: Pass1234!)</div>
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400" data-i18n="dash_demo_label">1-Click Demo Accounts (Password: Pass1234!)</div>
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" data-demo-email="owner@kamong.app" class="demo-login-btn p-2.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-left">
-              <div class="text-xs font-extrabold text-orange-800">Owner (Pro Plan)</div>
-              <div class="text-[11px] text-orange-600">owner@kamong.app</div>
-            </button>
-            <button type="button" data-demo-email="cashier@kamong.app" class="demo-login-btn p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-left">
-              <div class="text-xs font-extrabold text-emerald-800">Cashier / Waiter</div>
-              <div class="text-[11px] text-emerald-600">cashier@kamong.app</div>
-            </button>
-            <button type="button" data-demo-email="kitchen@kamong.app" class="demo-login-btn p-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-left">
-              <div class="text-xs font-extrabold text-amber-800">Kitchen Staff (KDS)</div>
-              <div class="text-[11px] text-amber-700">kitchen@kamong.app</div>
-            </button>
-            <button type="button" data-demo-email="admin@kamong.app" class="demo-login-btn p-2.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-left">
-              <div class="text-xs font-extrabold text-slate-800">Super Admin (SaaS)</div>
-              <div class="text-[11px] text-slate-600">admin@kamong.app</div>
-            </button>
-            <button type="button" data-demo-email="mekong@kamong.app" class="col-span-2 demo-login-btn p-2.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-left">
-              <div class="text-xs font-extrabold text-sky-800">Owner — Mekong Noodle House (Starter Plan Tenant)</div>
-              <div class="text-[11px] text-sky-600">mekong@kamong.app • Demonstrates multi-tenant isolation & Starter plan gates</div>
-            </button>
+            <button type="button" data-demo-email="owner@kamong.app" class="demo-login-btn p-2.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-left"><div class="text-xs font-extrabold text-orange-800">Owner (Kamong Bistro)</div><div class="text-[11px] text-orange-600">owner@kamong.app</div></button>
+            <button type="button" data-demo-email="cashier@kamong.app" class="demo-login-btn p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-left"><div class="text-xs font-extrabold text-emerald-800">Cashier / Waiter</div><div class="text-[11px] text-emerald-600">cashier@kamong.app</div></button>
+            <button type="button" data-demo-email="kitchen@kamong.app" class="demo-login-btn p-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-left"><div class="text-xs font-extrabold text-amber-800">Kitchen Staff (KDS)</div><div class="text-[11px] text-amber-700">kitchen@kamong.app</div></button>
+            <button type="button" data-demo-email="admin@kamong.app" class="demo-login-btn p-2.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-left"><div class="text-xs font-extrabold text-slate-800">Super Admin (SaaS)</div><div class="text-[11px] text-slate-600">admin@kamong.app</div></button>
           </div>
-          <div class="text-center pt-1">
-            <a href="/#service-plans" class="text-xs font-bold text-orange-600 hover:underline">New restaurant? Register & subscribe a package →</a>
-          </div>
+          <div class="text-center pt-1"><a href="/#service-plans" data-i18n="dash_new_rest_link" class="text-xs font-bold text-emerald-700 hover:underline">New restaurant? Start your 7-Day Free Pro Trial →</a></div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ==================== AUTHENTICATED DASHBOARD SHELL ==================== -->
   <div id="dashboardShell" class="hidden min-h-screen flex flex-col lg:flex-row">
-    <!-- Sidebar -->
     <aside class="w-full lg:w-64 bg-slate-950 text-slate-200 flex flex-col shrink-0">
       <div class="p-5 border-b border-slate-800 flex items-center justify-between">
-        <div>
-          <div class="font-black text-lg text-white">Kamong <span class="text-orange-500">កម្ម៉ង់</span></div>
-          <div id="sidebarRestaurantName" class="text-xs font-semibold text-slate-400 truncate max-w-[170px]">Loading...</div>
-        </div>
+        <div><div class="font-black text-lg text-white">Kamong <span class="text-orange-500">កម្ម៉ង់</span></div><div id="sidebarRestaurantName" class="text-xs font-semibold text-slate-400 truncate max-w-[165px]">Loading...</div></div>
         <span id="sidebarRoleBadge" class="px-2.5 py-1 rounded-lg bg-orange-500/20 text-orange-300 text-[10px] font-black uppercase">ROLE</span>
       </div>
-
-      <!-- Active Plan Pill -->
       <div id="sidebarPlanBox" class="mx-4 mt-4 p-3 rounded-2xl bg-slate-900 border border-slate-800 text-xs">
-        <div class="flex items-center justify-between">
-          <span class="text-slate-400 font-semibold">Package</span>
-          <span id="sidebarPlanName" class="font-black text-emerald-400">Pro</span>
-        </div>
+        <div class="flex items-center justify-between"><span class="text-slate-400 font-semibold" data-i18n="dash_package">Package</span><span id="sidebarPlanName" class="font-black text-emerald-400">Pro</span></div>
         <div id="sidebarPlanExpiry" class="text-[11px] text-slate-500 mt-1">Active</div>
       </div>
-
-      <!-- Role-Filtered Navigation -->
       <nav id="sidebarNav" class="flex-1 p-3 space-y-1 overflow-y-auto"></nav>
-
-      <!-- Bottom User Card -->
       <div class="p-4 border-t border-slate-800 space-y-2.5">
-        <div class="text-xs">
-          <div id="sidebarUserName" class="font-extrabold text-white truncate">User</div>
-          <div id="sidebarUserEmail" class="text-[11px] text-slate-400 truncate">email</div>
-        </div>
+        <div class="text-xs"><div id="sidebarUserName" class="font-extrabold text-white truncate">User</div><div id="sidebarUserEmail" class="text-[11px] text-slate-400 truncate">email</div></div>
         <div class="flex gap-2">
-          <a id="viewStorefrontLink" href="/" target="_blank" class="flex-1 text-center py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">
-            Customer Site ↗
-          </a>
-          <button id="logoutBtn" class="px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-bold transition">
-            Logout
-          </button>
+          <a id="viewStorefrontLink" href="/" target="_blank" data-i18n="dash_customer_site" class="flex-1 text-center py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">Customer Site ↗</a>
+          <button id="logoutBtn" data-i18n="dash_logout" class="px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-bold transition">Logout</button>
         </div>
       </div>
     </aside>
 
-    <!-- Main Workspace Area -->
     <div class="flex-1 flex flex-col min-w-0">
       <header class="bg-white border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
-        <div>
-          <h1 id="workspaceTitle" class="text-xl font-extrabold text-slate-900">Dashboard</h1>
-          <p id="workspaceSubtitle" class="text-xs text-slate-500">Real-time PostgreSQL workspace</p>
-        </div>
+        <div><h1 id="workspaceTitle" class="text-xl font-extrabold text-slate-900">Dashboard</h1><p id="workspaceSubtitle" class="text-xs text-slate-500">Real-time PostgreSQL workspace</p></div>
         <div class="flex items-center gap-2">
-          <button id="refreshWorkspaceBtn" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5">
-            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
-          </button>
+          <button type="button" class="lang-toggle-btn px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-orange-50 text-xs font-extrabold text-slate-800 transition">🇰🇭 ខ្មែរ</button>
+          <button id="refreshWorkspaceBtn" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> <span data-i18n="dash_refresh">Refresh</span></button>
         </div>
       </header>
 
-      <!-- Subscription Required Gate Banner -->
+      <div id="trialCountdownBanner" class="hidden mx-6 mt-5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-3xl p-4 sm:p-5 shadow-md flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-0.5"><div class="text-xs font-black uppercase tracking-wider text-emerald-100" data-i18n="dash_trial_banner_title">7-Day Pro Free Trial Active</div><div id="trialCountdownText" class="text-sm font-extrabold"></div></div>
+        <button id="upgradeFromTrialBtn" data-i18n="dash_trial_upgrade" class="px-4 py-2 rounded-xl bg-white text-emerald-800 hover:bg-emerald-50 font-extrabold text-xs shrink-0">Upgrade / Subscribe Now →</button>
+      </div>
+
       <div id="subscriptionGateBanner" class="hidden m-6 bg-gradient-to-r from-rose-600 to-orange-600 text-white rounded-3xl p-6 shadow-xl space-y-4">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div class="space-y-1">
-            <div class="text-xs font-black uppercase tracking-wider text-amber-200">Subscription Required</div>
-            <h2 class="text-2xl font-extrabold">Activate a Kamong Package to Unlock Your Restaurant System</h2>
-            <p class="text-sm text-rose-100">Your restaurant account does not have an active subscription yet. Choose Starter, Pro, or Enterprise below to start taking orders and managing operations.</p>
-          </div>
-          <button id="goSubscribeTabBtn" class="px-5 py-3 rounded-2xl bg-white text-rose-700 font-extrabold text-sm shrink-0">
-            Choose Package Now →
-          </button>
+          <div class="space-y-1"><div class="text-xs font-black uppercase tracking-wider text-amber-200">Subscription Required</div><h2 class="text-2xl font-extrabold" data-i18n="dash_sub_req_title">Activate a 7-Day Free Pro Trial or Package</h2><p class="text-sm text-rose-100">Start your 7-Day Free Pro Trial ($0) or choose Starter, Pro, or Enterprise to unlock orders, kitchen queue, and POS checkout.</p></div>
+          <button id="goSubscribeTabBtn" data-i18n="dash_sub_req_btn" class="px-5 py-3 rounded-2xl bg-white text-rose-700 font-extrabold text-sm shrink-0">Start 7-Day Free Trial / Subscribe →</button>
         </div>
       </div>
 
-      <!-- Dynamic Tab Content Container -->
       <main id="workspaceContent" class="p-6 flex-1 space-y-6"></main>
     </div>
   </div>
 
-  <!-- ==================== CHECKOUT / RECEIPT MODAL ==================== -->
   <div id="posCheckoutModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="text-lg font-extrabold text-slate-900">Settle Payment & Free Table</h2>
-        <button id="closePosModalBtn" class="p-1.5 rounded-xl hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
-      </div>
+      <div class="flex items-center justify-between"><h2 class="text-lg font-extrabold text-slate-900">Settle Payment & Free Table</h2><button id="closePosModalBtn" class="p-1.5 rounded-xl hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
       <div id="posModalBody" class="space-y-4"></div>
     </div>
   </div>
 
-  <!-- ==================== RECEIPT PRINT MODAL ==================== -->
   <div id="receiptModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4">
       <div id="receiptPrintArea" class="space-y-3 text-xs font-mono text-slate-800"></div>
-      <div class="flex gap-2 pt-2">
-        <button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-slate-900 text-white font-extrabold text-xs">Print Receipt</button>
-        <button id="closeReceiptBtn" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">Close</button>
-      </div>
+      <div class="flex gap-2 pt-2"><button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-slate-900 text-white font-extrabold text-xs">Print Receipt</button><button id="closeReceiptBtn" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">Close</button></div>
     </div>
   </div>
 
-  
-  <!-- ==================== PRINTABLE TABLE QR CARDS MODAL ==================== -->
   <div id="qrSheetModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl max-w-5xl w-full p-6 shadow-2xl space-y-5 my-8 max-h-[90vh] flex flex-col">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-        <div>
-          <h2 class="text-lg font-extrabold text-slate-900">Printable Table QR Tent Cards</h2>
-          <p class="text-xs text-slate-500">Print and place these real scannable QR cards on your restaurant tables.</p>
-        </div>
-        <div class="flex items-center gap-2">
-          <button id="triggerPrintQrSheetBtn" class="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold">🖨️ Print All Cards</button>
-          <button id="closeQrSheetBtn" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Close</button>
-        </div>
+        <div><h2 class="text-lg font-extrabold text-slate-900">Printable Table QR Tent Cards</h2><p class="text-xs text-slate-500">Print and place these real scannable QR cards on your restaurant tables.</p></div>
+        <div class="flex items-center gap-2"><button id="triggerPrintQrSheetBtn" class="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold">🖨️ Print All Cards</button><button id="closeQrSheetBtn" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Close</button></div>
       </div>
       <div id="qrSheetPrintArea" class="overflow-y-auto grid sm:grid-cols-2 lg:grid-cols-3 gap-5 p-1"></div>
     </div>
   </div>
 
-  <!-- ==================== SUBSCRIPTION BAKONG KHQR CHECKOUT MODAL ==================== -->
   <div id="subKhqrModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <span class="text-[11px] font-black uppercase text-rose-600">Bakong KHQR Checkout</span>
-          <h2 class="text-lg font-extrabold text-slate-900" id="subKhqrModalTitle">Upgrade Plan</h2>
-        </div>
-        <button id="closeSubKhqrBtn" class="p-1.5 rounded-xl hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
-      </div>
+      <div class="flex items-center justify-between"><div><span class="text-[11px] font-black uppercase text-rose-600">ABA / Bakong KHQR Checkout</span><h2 class="text-lg font-extrabold text-slate-900" id="subKhqrModalTitle">Upgrade Plan</h2></div><button id="closeSubKhqrBtn" class="p-1.5 rounded-xl hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
       <div id="subKhqrModalBody" class="space-y-4"></div>
     </div>
   </div>
 
+  <script src="/js/i18n.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/dashboard.js"></script>
 </body>
