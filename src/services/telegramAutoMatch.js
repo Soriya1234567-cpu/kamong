@@ -204,6 +204,17 @@ async function activatePendingSubscription(subscriptionId, verifiedBy, txNote = 
        RETURNING *`,
       [verifiedBy, txNote.slice(0, 110), String(days), sub.id]
     );
+    if (sub.promo_code) {
+      await client.query(
+        `UPDATE promo_codes SET used_count = used_count + 1, updated_at = NOW() WHERE UPPER(code) = UPPER($1)`,
+        [sub.promo_code]
+      );
+      await client.query(
+        `UPDATE restaurants SET has_used_promo = TRUE, updated_at = NOW() WHERE id = $1`,
+        [sub.restaurant_id]
+      );
+    }
+
     return {
       activated: true,
       sub: {

@@ -33,7 +33,7 @@ async function getLatestPendingSubscription(restaurantId) {
   if (!restaurantId) return null;
   const { rows } = await pool.query(
     `SELECT s.id, s.restaurant_id, s.status, s.payment_method, s.currency, s.billing_months,
-            s.amount_paid, s.amount_khr, s.transaction_ref, s.khqr_md5, s.khqr_payload,
+            s.original_amount_usd, s.promo_code, s.discount_percent, s.amount_paid, s.amount_khr, s.transaction_ref, s.khqr_md5, s.khqr_payload,
             s.receipt_url, s.payment_notes, s.created_at,
             p.code AS plan_code, p.name AS plan_name, p.price_monthly
      FROM subscriptions s

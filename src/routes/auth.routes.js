@@ -174,7 +174,7 @@ router.get("/me", authenticate, async (req, res, next) => {
                 khqr_merchant_name, khqr_merchant_city, khqr_currency, khr_exchange_rate,
                 about_title, about_title_km, about_story, about_story_km,
                 about_mission, about_mission_km, about_hero_image, about_highlights, about_gallery,
-                is_active
+                has_used_promo, is_active
          FROM restaurants WHERE id = $1`,
         [req.user.restaurantId]
       );

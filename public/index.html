@@ -309,8 +309,22 @@
           <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_password">Password *</label><input name="password" type="password" minlength="6" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
         </div>
         <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_address">Restaurant Address</label><input name="address" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" placeholder="Phnom Penh, Cambodia" /></div>
-        <button type="submit" class="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition">
-          <span data-i18n="onb_continue_pay">Continue to Bakong KHQR Payment</span>
+
+        <!-- Promo Code Box (1st Month Discount) -->
+        <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2">
+          <label class="block text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+            <i data-lucide="tag" class="w-3.5 h-3.5 text-orange-600"></i>
+            <span data-i18n="promo_label">Have a Promo Code? (1st Month Discount)</span>
+          </label>
+          <div class="flex gap-2">
+            <input type="text" id="onboardPromoInput" data-i18n-placeholder="promo_placeholder" placeholder="Enter promo code (e.g. KAMONG)" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono uppercase font-bold focus:outline-none focus:border-orange-500" />
+            <button type="button" id="onboardApplyPromoBtn" data-i18n="promo_apply" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-extrabold transition">Apply</button>
+          </div>
+          <div id="onboardPromoBadge" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900 flex items-center justify-between gap-2"></div>
+        </div>
+
+        <button type="submit" id="onboardStep1SubmitBtn" class="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition">
+          <span id="onboardStep1SubmitLabel" data-i18n="onb_continue_pay">Continue to Bakong KHQR Payment</span>
           <i data-lucide="arrow-right" class="w-4 h-4"></i>
         </button>
       </form>
@@ -327,7 +341,9 @@
           </div>
           <div class="p-4 bg-white space-y-2.5">
             <div class="text-xs font-bold text-slate-500" id="onboardMerchantLabel">MUT SORIYA (Phnom Penh)</div>
+            <div id="checkoutOriginalPriceLine" class="hidden text-xs font-bold text-slate-400 line-through"></div>
             <div class="text-3xl font-black text-slate-900" id="checkoutAmountDisplay">-</div>
+            <div id="checkoutPromoPill" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold"></div>
             <div class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5" data-i18n="onb_exact_notice"></div>
             <div id="onboardKhqrImgWrap" class="w-48 h-48 mx-auto rounded-2xl border border-slate-200 p-2 bg-white flex items-center justify-center">
               <span class="text-xs text-slate-400 font-bold">Loading...</span>

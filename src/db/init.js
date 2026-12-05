@@ -13,6 +13,7 @@ async function initDatabase() {
     if (isReset) {
       console.log("--reset detected: dropping all existing tables to remove all demo data...");
       await client.query(`
+        DROP TABLE IF EXISTS promo_codes CASCADE;
         DROP TABLE IF EXISTS platform_inquiries CASCADE;
         DROP TABLE IF EXISTS contact_messages CASCADE;
         DROP TABLE IF EXISTS reservations CASCADE;
@@ -34,7 +35,7 @@ async function initDatabase() {
 
     const schemaSql = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
     await client.query(schemaSql);
-    console.log("PostgreSQL v5 production schema applied.");
+    console.log("PostgreSQL v6.1 production schema applied.");
 
     // Seed Subscription Plans (Paid Only — Immediate Payment Required)
     const plansData = [
@@ -110,6 +111,25 @@ async function initDatabase() {
       );
     }
     console.log("Subscription plans configured (Starter, Pro, Enterprise).");
+
+    
+    // Seed Default 14-Day Launch Promo Codes (First Month Only)
+    const defaultPromos = [
+      { code: "KAMONG", discount: 99.00, desc: "99% off first month on any plan (valid 14 days)" },
+      { code: "SORIYA", discount: 99.99, desc: "99.99% off first month on any plan (valid 14 days)" },
+      { code: "CHITTA", discount: 99.99, desc: "99.99% off first month on any plan (valid 14 days)" },
+      { code: "BEYOURLOVE", discount: 100.00, desc: "100% free first month on any plan (valid 14 days)" }
+    ];
+
+    for (const pr of defaultPromos) {
+      await client.query(
+        `INSERT INTO promo_codes (code, description, discount_percent, first_month_only, is_active, expires_at)
+         VALUES ($1, $2, $3, TRUE, TRUE, NOW() + INTERVAL '14 days')
+         ON CONFLICT (code) DO NOTHING`,
+        [pr.code, pr.desc, pr.discount]
+      );
+    }
+    console.log("Launch promo codes configured (KAMONG, SORIYA, CHITTA, BEYOURLOVE — 14-day expiry).");
 
     // Seed ONLY the real Super Admin account from .env (ZERO demo accounts or demo restaurants)
     const adminEmail = (process.env.ADMIN_EMAIL || "mut.soreyagaming@gmail.com").trim().toLowerCase();

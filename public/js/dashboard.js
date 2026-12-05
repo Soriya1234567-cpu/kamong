@@ -12,13 +12,15 @@
     menuCache: [],
     charts: [],
     kdsInterval: null,
-    bakongPollInterval: null
+    bakongPollInterval: null,
+    appliedPromo: null
   };
 
   const ROLE_TABS = {
     super_admin: [
       { id: "admin-overview", labelKey: "tab_admin_overview", icon: "globe" },
-      { id: "admin-payments", labelKey: "tab_admin_payments", icon: "shield-check" }
+      { id: "admin-payments", labelKey: "tab_admin_payments", icon: "shield-check" },
+      { id: "admin-promos", labelKey: "tab_admin_promos", icon: "tag" }
     ],
     owner: [
       { id: "owner-overview", labelKey: "tab_owner_overview", icon: "bar-chart-3" },
@@ -185,6 +187,7 @@
       switch (tabId) {
         case "admin-overview": await renderAdminOverview(container, "overview"); break;
         case "admin-payments": await renderAdminOverview(container, "payments"); break;
+        case "admin-promos": await renderAdminPromos(container); break;
         case "owner-overview": await renderOwnerOverview(container); break;
         case "kitchen-queue":
           await renderKitchenQueue(container);
@@ -324,6 +327,101 @@
     }));
     el.querySelectorAll("[data-toggle-rest]").forEach((btn) => btn.addEventListener("click", async () => {
       try { const r = await request(`/admin/restaurants/${btn.getAttribute("data-toggle-rest")}/toggle`, { method: "PATCH" }); toast(r.message, "success"); selectTab(state.activeTab); }
+      catch (err) { toast(err.message, "error"); }
+    }));
+  }
+
+
+  // ==================== 1B. SUPER ADMIN PROMO CODES MANAGEMENT ====================
+  async function renderAdminPromos(el) {
+    const promos = (await request("/admin/promos")).data || [];
+
+    el.innerHTML = `
+      <form id="createPromoForm" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-extrabold text-base text-slate-900">Create New Promotion Code</h2>
+            <p class="text-xs text-slate-500">All promo codes default to 1st month only and 14-day validity. Set 100% for instant free 1st-month activation.</p>
+          </div>
+        </div>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <input name="code" required placeholder="Code (e.g. LAUNCH50) *" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono uppercase font-bold" />
+          <input name="discountPercent" type="number" step="0.01" min="1" max="100" required placeholder="Discount % (1-100) *" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          <input name="validDays" type="number" min="1" max="365" value="14" required placeholder="Valid Days (14)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          <input name="maxUses" type="number" min="1" placeholder="Max Uses (blank = unlimited)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          <button type="submit" class="py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs">+ Create Promo Code</button>
+        </div>
+        <input name="description" placeholder="Short description (e.g. 99% off first month launch offer)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+      </form>
+
+      <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+          <h2 class="font-extrabold text-base text-slate-900">Active & Historical Promo Codes (${promos.length})</h2>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500 font-extrabold">
+              <tr>
+                <th class="px-5 py-3">Promo Code</th>
+                <th class="px-5 py-3">Discount (1st Mo)</th>
+                <th class="px-5 py-3">Redemptions</th>
+                <th class="px-5 py-3">Expires</th>
+                <th class="px-5 py-3">Status</th>
+                <th class="px-5 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${promos.map((p) => {
+                const statusBadge = p.isExpired
+                  ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700">Expired</span>`
+                  : p.isActive
+                  ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">Active (${p.daysLeft}d left)</span>`
+                  : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-600">Disabled</span>`;
+                return `
+                <tr>
+                  <td class="px-5 py-3.5">
+                    <div class="font-mono font-black text-slate-900">${escapeHtml(p.code)}</div>
+                    <div class="text-xs text-slate-500">${escapeHtml(p.description)}</div>
+                  </td>
+                  <td class="px-5 py-3.5 font-black ${p.discountPercent >= 100 ? "text-emerald-600" : "text-orange-600"}">
+                    ${p.discountPercent >= 100 ? "100% FREE" : `${p.discountPercent}% OFF`}
+                  </td>
+                  <td class="px-5 py-3.5 font-bold text-slate-700">${p.usedCount} / ${p.maxUses || "Unlimited"}</td>
+                  <td class="px-5 py-3.5 text-xs text-slate-600">${new Date(p.expiresAt).toLocaleDateString()}</td>
+                  <td class="px-5 py-3.5">${statusBadge}</td>
+                  <td class="px-5 py-3.5 text-right space-x-1 whitespace-nowrap">
+                    <button data-extend-promo="${p.id}" class="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-extrabold">+14 Days</button>
+                    <button data-toggle-promo="${p.id}:${!p.isActive}" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold">${p.isActive ? "Disable" : "Enable"}</button>
+                    <button data-del-promo="${p.id}" class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold">Delete</button>
+                  </td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+
+    document.getElementById("createPromoForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await request("/admin/promos", { method: "POST", body: Object.fromEntries(new FormData(e.target).entries()) });
+        toast(res.message, "success");
+        selectTab("admin-promos");
+      } catch (err) { toast(err.message, "error"); }
+    });
+
+    el.querySelectorAll("[data-extend-promo]").forEach((b) => b.addEventListener("click", async () => {
+      try { const r = await request(`/admin/promos/${b.getAttribute("data-extend-promo")}`, { method: "PATCH", body: { extendDays: 14 } }); toast(r.message, "success"); selectTab("admin-promos"); }
+      catch (err) { toast(err.message, "error"); }
+    }));
+    el.querySelectorAll("[data-toggle-promo]").forEach((b) => b.addEventListener("click", async () => {
+      const [id, nextAct] = b.getAttribute("data-toggle-promo").split(":");
+      try { const r = await request(`/admin/promos/${id}`, { method: "PATCH", body: { isActive: nextAct === "true" } }); toast(r.message, "success"); selectTab("admin-promos"); }
+      catch (err) { toast(err.message, "error"); }
+    }));
+    el.querySelectorAll("[data-del-promo]").forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm("Delete this promo code?")) return;
+      try { const r = await request(`/admin/promos/${b.getAttribute("data-del-promo")}`, { method: "DELETE" }); toast(r.message, "info"); selectTab("admin-promos"); }
       catch (err) { toast(err.message, "error"); }
     }));
   }
@@ -969,7 +1067,8 @@
 
   // ==================== 13. OWNER SUBSCRIPTION & REAL BAKONG KHQR PAYMENT ====================
   async function renderOwnerSubscription(el) {
-    const { active, pending, bakongApiEnabled, usage, history } = (await request("/subscriptions/current")).data;
+    const { active, pending, hasUsedPromo, bakongApiEnabled, usage, history } = (await request("/subscriptions/current")).data;
+    if (hasUsedPromo || active) state.appliedPromo = null;
 
     el.innerHTML = `
       <div class="grid md:grid-cols-3 gap-4">
@@ -1017,6 +1116,23 @@
           </div>
         </div>` : ""}
 
+      <!-- Promo Code Bar (Available on 1st Subscription Month Only) -->
+      ${!active && !hasUsedPromo ? `
+        <div class="bg-white rounded-3xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center shrink-0"><i data-lucide="tag" class="w-5 h-5"></i></div>
+            <div>
+              <div class="text-sm font-extrabold text-slate-900">${escapeHtml(t("promo_label"))}</div>
+              <div class="text-xs text-slate-500">${state.appliedPromo ? `Active Promo: ${escapeHtml(state.appliedPromo.code)} (-${state.appliedPromo.discountPercent}% 1st month • Expires ${new Date(state.appliedPromo.expiresAt).toLocaleDateString()})` : "Enter a valid launch promo code to discount your first month."}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="dashPromoInput" value="${escapeHtml(state.appliedPromo?.code || "")}" placeholder="${escapeHtml(t("promo_placeholder"))}" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-mono uppercase font-bold w-48" />
+            <button type="button" id="dashApplyPromoBtn" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-extrabold">${escapeHtml(t("promo_apply"))}</button>
+            ${state.appliedPromo ? `<button type="button" id="dashRemovePromoBtn" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-extrabold">${escapeHtml(t("promo_remove"))}</button>` : ""}
+          </div>
+        </div>` : ""}
+
       <!-- Plan Selector Cards -->
       <div class="grid md:grid-cols-3 gap-5">
         ${state.plans.map((rawP) => {
@@ -1026,14 +1142,32 @@
           <div class="bg-white rounded-3xl border-2 ${isCurrent ? "border-emerald-500" : "border-slate-200"} p-6 flex flex-col justify-between space-y-4">
             <div class="space-y-2">
               <div class="flex items-center justify-between"><h3 class="text-lg font-extrabold">${escapeHtml(p.displayName)}</h3>${isCurrent ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-black">${escapeHtml(t("status_active"))}</span>` : ""}</div>
-              <div class="text-3xl font-black">${money(p.priceMonthly)}<span class="text-xs font-bold text-slate-400"> ${escapeHtml(t("saas_per_month"))}</span></div>
-              <div class="text-xs font-bold text-rose-600">${khr(p.priceKhr)} • ${escapeHtml(t("saas_via_bakong"))}</div>
+              ${(() => {
+                if (!state.appliedPromo) {
+                  return `<div class="text-3xl font-black">${money(p.priceMonthly)}<span class="text-xs font-bold text-slate-400"> ${escapeHtml(t("saas_per_month"))}</span></div>
+                          <div class="text-xs font-bold text-rose-600">${khr(p.priceKhr)} • ${escapeHtml(t("saas_via_bakong"))}</div>`;
+                }
+                const pct = state.appliedPromo.discountPercent;
+                if (pct >= 100) {
+                  return `<div class="text-xs font-bold text-slate-400 line-through">${money(p.priceMonthly)}</div>
+                          <div class="text-3xl font-black text-emerald-600">$0.00 <span class="text-xs font-extrabold uppercase">FREE 1ST MO</span></div>
+                          <div class="text-xs font-bold text-emerald-700">Promo: ${escapeHtml(state.appliedPromo.code)} (-100%)</div>`;
+                }
+                const rawUsd = p.priceMonthly * (1 - pct / 100);
+                const dUsd = Math.max(0.01, Number(rawUsd.toFixed(2)));
+                const dKhr = Math.max(100, Math.round(rawUsd * 4100));
+                return `<div class="text-xs font-bold text-slate-400 line-through">${money(p.priceMonthly)}</div>
+                        <div class="text-3xl font-black text-emerald-600">${money(dUsd)}<span class="text-xs font-bold text-slate-500"> (1st mo)</span></div>
+                        <div class="text-xs font-bold text-rose-600">${khr(dKhr)} • Promo ${escapeHtml(state.appliedPromo.code)} (-${pct}%)</div>`;
+              })()}
               <ul class="space-y-1.5 text-xs text-slate-600 pt-2">${(p.displayFeatures || []).map((f) => `<li class="flex items-start gap-1.5"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5"></i><span>${escapeHtml(f)}</span></li>`).join("")}</ul>
             </div>
-            <div class="flex gap-2">
-              <button data-init-sub="${p.code}:KHR" class="flex-1 py-2.5 rounded-xl khqr-red hover:opacity-95 text-white text-xs font-extrabold">${escapeHtml(t("btn_pay_khr"))}</button>
-              <button data-init-sub="${p.code}:USD" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">${escapeHtml(t("btn_pay_usd"))}</button>
-            </div>
+            ${state.appliedPromo && state.appliedPromo.isFree
+              ? `<button data-init-sub="${p.code}:USD" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">${escapeHtml(t("promo_dash_activate_free"))}</button>`
+              : `<div class="flex gap-2">
+                   <button data-init-sub="${p.code}:USD" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">${escapeHtml(t("btn_pay_usd"))}</button>
+                   <button data-init-sub="${p.code}:KHR" class="flex-1 py-2.5 rounded-xl khqr-red hover:opacity-95 text-white text-xs font-extrabold">${escapeHtml(t("btn_pay_khr"))}</button>
+                 </div>`}
           </div>`;
         }).join("")}
       </div>
@@ -1079,11 +1213,35 @@
       } catch (err) { toast(err.message, "error"); }
     });
 
+    document.getElementById("dashApplyPromoBtn")?.addEventListener("click", async () => {
+      const code = (document.getElementById("dashPromoInput")?.value || "").trim();
+      if (!code) return toast("Enter a promo code first", "warning");
+      try {
+        const res = await request("/promos/validate", { method: "POST", body: { code, planCode: "pro", billingMonths: 1 } });
+        state.appliedPromo = res.data;
+        toast(res.message, "success");
+        selectTab("owner-subscription");
+      } catch (err) { state.appliedPromo = null; toast(err.message, "error"); }
+    });
+
+    document.getElementById("dashRemovePromoBtn")?.addEventListener("click", () => {
+      state.appliedPromo = null;
+      selectTab("owner-subscription");
+    });
+
     el.querySelectorAll("[data-init-sub]").forEach((btn) => btn.addEventListener("click", async () => {
       const [planCode, currency] = btn.getAttribute("data-init-sub").split(":");
       try {
-        await request("/subscriptions/initiate", { method: "POST", body: { planCode, billingMonths: 1, currency } });
-        toast("Bakong KHQR invoice generated. Scan to pay.", "info");
+        const res = await request("/subscriptions/initiate", {
+          method: "POST",
+          body: { planCode, billingMonths: 1, currency, promoCode: state.appliedPromo ? state.appliedPromo.code : "" }
+        });
+        toast(res.message, "success");
+        if (res.data?.activatedImmediately) {
+          state.appliedPromo = null;
+          await loadSession();
+          return;
+        }
         await loadSession();
         selectTab("owner-subscription");
       } catch (err) { toast(err.message, "error"); }

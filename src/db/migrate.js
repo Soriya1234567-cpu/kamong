@@ -67,7 +67,53 @@ async function migrate() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
-    console.log("Kamong v5 migration completed safely.");
+    
+    await client.query(`
+      ALTER TABLE restaurants
+        ADD COLUMN IF NOT EXISTS has_used_promo BOOLEAN NOT NULL DEFAULT FALSE;
+    `);
+    await client.query(`
+      ALTER TABLE subscriptions
+        ADD COLUMN IF NOT EXISTS original_amount_usd NUMERIC(12, 2),
+        ADD COLUMN IF NOT EXISTS promo_code VARCHAR(40),
+        ADD COLUMN IF NOT EXISTS discount_percent NUMERIC(6, 2) NOT NULL DEFAULT 0;
+    `);
+    await client.query(`
+      ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS subscriptions_payment_method_check;
+      ALTER TABLE subscriptions ADD CONSTRAINT subscriptions_payment_method_check
+        CHECK (payment_method IN ('khqr', 'card', 'bank_transfer', 'promo_free'));
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS promo_codes (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        code VARCHAR(40) NOT NULL UNIQUE,
+        description VARCHAR(220),
+        discount_percent NUMERIC(6, 2) NOT NULL CHECK (discount_percent > 0 AND discount_percent <= 100),
+        first_month_only BOOLEAN NOT NULL DEFAULT TRUE,
+        max_uses INT CHECK (max_uses IS NULL OR max_uses > 0),
+        used_count INT NOT NULL DEFAULT 0 CHECK (used_count >= 0),
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        expires_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+
+    const defaultPromos = [
+      ["KAMONG", "99% off first month on any plan (valid 14 days)", 99.00],
+      ["SORIYA", "99.99% off first month on any plan (valid 14 days)", 99.99],
+      ["CHITTA", "99.99% off first month on any plan (valid 14 days)", 99.99],
+      ["BEYOURLOVE", "100% free first month on any plan (valid 14 days)", 100.00]
+    ];
+    for (const [code, desc, disc] of defaultPromos) {
+      await client.query(
+        `INSERT INTO promo_codes (code, description, discount_percent, first_month_only, is_active, expires_at)
+         VALUES ($1, $2, $3, TRUE, TRUE, NOW() + INTERVAL '14 days')
+         ON CONFLICT (code) DO NOTHING`,
+        [code, desc, disc]
+      );
+    }
+    console.log("Kamong v6.1 migration completed safely (promo_codes added & 14-day codes seeded).");
   } finally {
     client.release();
     await pool.end();

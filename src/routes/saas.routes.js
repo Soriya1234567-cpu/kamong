@@ -9,17 +9,19 @@ const {
 } = require("../utils/khqr");
 const {
   authenticate,
+  optionalAuth,
   authorize,
   getActiveSubscription,
   getLatestPendingSubscription,
   requireActiveSubscription
 } = require("../middleware/auth");
 const { uploadReceiptPhoto } = require("../middleware/upload");
-const { notifyReceiptToTelegram, processPaymentAlertText, getBotConfig } = require("../services/telegramAutoMatch");
+const { notifyReceiptToTelegram, processPaymentAlertText, sendAdminMessage, getBotConfig } = require("../services/telegramAutoMatch");
 
 const router = express.Router();
 
-async function allocateUniqueAmount(baseUsd, baseKhr, currency) {
+async function allocateUniqueAmount(baseUsd, baseKhr, currency, allowExactFirst = false) {
+  const startStep = allowExactFirst ? 0 : 1;
   if (currency === "USD") {
     const usedRes = await pool.query(
       `SELECT amount_paid FROM subscriptions
@@ -27,9 +29,9 @@ async function allocateUniqueAmount(baseUsd, baseKhr, currency) {
          AND created_at >= NOW() - INTERVAL '4 hours'`
     );
     const used = new Set(usedRes.rows.map((r) => Number(r.amount_paid).toFixed(2)));
-    for (let cents = 1; cents <= 99; cents++) {
+    for (let cents = startStep; cents <= 99; cents++) {
       const candidate = Number((baseUsd + cents / 100).toFixed(2));
-      if (!used.has(candidate.toFixed(2))) {
+      if (candidate > 0 && !used.has(candidate.toFixed(2))) {
         return { uniqueUsd: candidate, uniqueKhr: baseKhr, suffix: cents };
       }
     }
@@ -37,16 +39,15 @@ async function allocateUniqueAmount(baseUsd, baseKhr, currency) {
     return { uniqueUsd: Number((baseUsd + fallbackCents / 100).toFixed(2)), uniqueKhr: baseKhr, suffix: fallbackCents };
   }
 
-  // KHR unique suffix (+1 to +99 KHR)
   const usedRes = await pool.query(
     `SELECT amount_khr FROM subscriptions
      WHERE status = 'pending' AND currency = 'KHR'
        AND created_at >= NOW() - INTERVAL '4 hours'`
   );
   const used = new Set(usedRes.rows.map((r) => String(r.amount_khr)));
-  for (let delta = 1; delta <= 99; delta++) {
+  for (let delta = startStep; delta <= 99; delta++) {
     const candidate = Math.round(baseKhr + delta);
-    if (!used.has(String(candidate))) {
+    if (candidate >= 100 && !used.has(String(candidate))) {
       return { uniqueUsd: baseUsd, uniqueKhr: candidate, suffix: delta };
     }
   }
@@ -54,6 +55,149 @@ async function allocateUniqueAmount(baseUsd, baseKhr, currency) {
   return { uniqueUsd: baseUsd, uniqueKhr: Math.round(baseKhr + fallbackDelta), suffix: fallbackDelta };
 }
 
+/**
+ * Validate a promo code against 14-day expiry, active flag, max_uses, and 1st-month eligibility.
+ * Enforces $0.01 USD / 100 KHR minimum floor for non-100% discounts (e.g. 99.99% SORIYA & CHITTA),
+ * and $0.00 FREE instant activation for 100% discounts (BEYOURLOVE).
+ */
+async function evaluatePromoCode(db, rawCode, plan, billingMonths, restaurantId, khrRate, forUpdate = false) {
+  const code = String(rawCode || "").trim().toUpperCase();
+  if (!code) return null;
+
+  const lockSql = forUpdate ? " FOR UPDATE" : "";
+  const { rows } = await db.query(
+    `SELECT * FROM promo_codes WHERE UPPER(code) = $1${lockSql}`,
+    [code]
+  );
+  const promo = rows[0];
+  if (!promo) {
+    const err = new Error(`Promo code '${code}' is not valid`);
+    err.statusCode = 404;
+    err.code = "INVALID_PROMO";
+    throw err;
+  }
+  if (!promo.is_active) {
+    const err = new Error(`Promo code '${promo.code}' is currently disabled`);
+    err.statusCode = 400;
+    err.code = "PROMO_DISABLED";
+    throw err;
+  }
+  if (promo.expires_at && new Date(promo.expires_at).getTime() <= Date.now()) {
+    const err = new Error(`Promo code '${promo.code}' has expired`);
+    err.statusCode = 400;
+    err.code = "PROMO_EXPIRED";
+    throw err;
+  }
+  if (promo.max_uses !== null && promo.used_count >= promo.max_uses) {
+    const err = new Error(`Promo code '${promo.code}' has reached its maximum redemption limit`);
+    err.statusCode = 400;
+    err.code = "PROMO_LIMIT_REACHED";
+    throw err;
+  }
+
+  // Enforce First-Month-Only & 1 Promo per Restaurant
+  if (restaurantId) {
+    const rCheck = await db.query(
+      `SELECT has_used_promo,
+              EXISTS (
+                SELECT 1 FROM subscriptions
+                WHERE restaurant_id = $1 AND status IN ('active', 'expired')
+              ) AS has_prior_sub
+       FROM restaurants WHERE id = $1`,
+      [restaurantId]
+    );
+    const info = rCheck.rows[0];
+    if (info && info.has_used_promo) {
+      const err = new Error("Your restaurant has already redeemed a promotion code.");
+      err.statusCode = 409;
+      err.code = "PROMO_ALREADY_USED";
+      throw err;
+    }
+    if (promo.first_month_only && info && info.has_prior_sub) {
+      const err = new Error(`Promo code '${promo.code}' is valid for your first subscription month only.`);
+      err.statusCode = 409;
+      err.code = "FIRST_MONTH_ONLY";
+      throw err;
+    }
+  }
+
+  const months = Math.max(1, Math.min(12, parseInt(billingMonths, 10) || 1));
+  const monthlyUsd = toMoney(plan.price_monthly);
+  const originalUsd = toMoney(monthlyUsd * months);
+  const originalKhr = Math.round(originalUsd * khrRate);
+  const discountPct = Number(promo.discount_percent);
+
+  // Discount applies strictly to month 1 when first_month_only = true
+  const remainingMonthsUsd = promo.first_month_only ? toMoney(monthlyUsd * Math.max(0, months - 1)) : 0;
+  const discountableUsd = promo.first_month_only ? monthlyUsd : originalUsd;
+
+  let month1FinalUsd = 0;
+  let month1FinalKhr = 0;
+  const is100Free = discountPct >= 100;
+
+  if (is100Free) {
+    month1FinalUsd = 0;
+    month1FinalKhr = 0;
+  } else {
+    const rawUsd = discountableUsd * (1 - discountPct / 100);
+    // Minimum payable floor ($0.01 USD / 100 KHR) so 99.99% codes (SORIYA / CHITTA) generate valid ABA KHQR
+    month1FinalUsd = Math.max(0.01, Number(rawUsd.toFixed(2)));
+    month1FinalKhr = Math.max(100, Math.round(rawUsd * khrRate));
+  }
+
+  const finalUsd = toMoney(month1FinalUsd + remainingMonthsUsd);
+  const finalKhr = Math.round(month1FinalKhr + remainingMonthsUsd * khrRate);
+  const isFree = finalUsd === 0 && finalKhr === 0;
+  const msLeft = Math.max(0, new Date(promo.expires_at).getTime() - Date.now());
+  const daysRemaining = Math.ceil(msLeft / (1000 * 60 * 60 * 24));
+
+  return {
+    id: promo.id,
+    code: promo.code,
+    description: promo.description || "",
+    discountPercent: discountPct,
+    firstMonthOnly: promo.first_month_only,
+    expiresAt: promo.expires_at,
+    daysRemaining,
+    originalUsd,
+    originalKhr,
+    finalUsd,
+    finalKhr,
+    savingsUsd: toMoney(Math.max(0, originalUsd - finalUsd)),
+    isFree
+  };
+}
+
+// POST /api/v1/promos/validate — Public / Owner live promo preview before checkout
+router.post("/promos/validate", optionalAuth, async (req, res, next) => {
+  try {
+    const { code, planCode = "pro", billingMonths = 1 } = req.body || {};
+    if (!code) return fail(res, 400, "VALIDATION_ERROR", "Please enter a promo code");
+
+    const planRes = await pool.query(`SELECT * FROM subscription_plans WHERE code = $1`, [String(planCode).toLowerCase()]);
+    const plan = planRes.rows[0];
+    if (!plan) return fail(res, 404, "NOT_FOUND", "Subscription plan not found");
+
+    const platform = resolvePlatformKhqrConfig();
+    const restaurantId = req.user?.restaurantId || null;
+    const result = await evaluatePromoCode(pool, code, plan, billingMonths, restaurantId, platform.khrRate, false);
+
+    return ok(
+      res,
+      {
+        ...result,
+        planCode: plan.code,
+        planName: plan.name
+      },
+      result.isFree
+        ? `Promo '${result.code}' applied: 1st month is 100% FREE!`
+        : `Promo '${result.code}' applied: ${result.discountPercent}% off 1st month!`
+    );
+  } catch (err) {
+    if (err.statusCode) return fail(res, err.statusCode, err.code || "INVALID_PROMO", err.message);
+    return next(err);
+  }
+});
 
 // GET /api/v1/plans — Public subscription tiers (Paid only, immediate payment required)
 router.get("/plans", async (_req, res, next) => {
@@ -256,14 +400,14 @@ router.patch(
 router.get("/subscriptions/current", authenticate, authorize("owner", "cashier", "kitchen"), async (req, res, next) => {
   try {
     const restaurantId = req.user.restaurantId;
-    const [active, pending, tablesCount, staffCount, history] = await Promise.all([
+    const [active, pending, tablesCount, staffCount, history, restFlags] = await Promise.all([
       getActiveSubscription(restaurantId),
       getLatestPendingSubscription(restaurantId),
       pool.query(`SELECT COUNT(*)::int AS cnt FROM tables WHERE restaurant_id = $1`, [restaurantId]),
       pool.query(`SELECT COUNT(*)::int AS cnt FROM users WHERE restaurant_id = $1 AND is_active = TRUE`, [restaurantId]),
       pool.query(
         `SELECT s.id, s.status, s.payment_method, s.currency, s.billing_months, s.amount_paid,
-                s.amount_khr, s.transaction_ref, s.receipt_url, s.verified_by,
+                s.original_amount_usd, s.promo_code, s.discount_percent, s.amount_khr, s.transaction_ref, s.receipt_url, s.verified_by,
                 s.starts_at, s.ends_at, s.created_at,
                 p.code AS plan_code, p.name AS plan_name
          FROM subscriptions s
@@ -271,7 +415,8 @@ router.get("/subscriptions/current", authenticate, authorize("owner", "cashier",
          WHERE s.restaurant_id = $1
          ORDER BY s.created_at DESC LIMIT 20`,
         [restaurantId]
-      )
+      ),
+      pool.query(`SELECT has_used_promo FROM restaurants WHERE id = $1`, [restaurantId])
     ]);
 
     const platform = resolvePlatformKhqrConfig();
@@ -295,6 +440,7 @@ router.get("/subscriptions/current", authenticate, authorize("owner", "cashier",
     return ok(res, {
       active,
       pending: pendingWithQr,
+      hasUsedPromo: Boolean(restFlags.rows[0]?.has_used_promo),
       abaPayLink: platform.abaPayLink,
       autoMatchEnabled: Boolean((botCfg.token && botCfg.channelId) || process.env.PAYMENT_WEBHOOK_SECRET),
       bakongApiEnabled: Boolean(String(process.env.BAKONG_API_TOKEN || "").trim()),
@@ -309,10 +455,10 @@ router.get("/subscriptions/current", authenticate, authorize("owner", "cashier",
   }
 });
 
-// POST /api/v1/subscriptions/initiate — Creates PENDING invoice with UNIQUE exact amount for Auto-Match + ABA KHQR + ABA Pay Link
+// POST /api/v1/subscriptions/initiate — Supports Promo Codes (KAMONG 99%, SORIYA/CHITTA 99.99% min $0.01, BEYOURLOVE 100% FREE instant!)
 router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (req, res, next) => {
   try {
-    const { planCode, billingMonths = 1, currency } = req.body || {};
+    const { planCode, billingMonths = 1, currency, promoCode = "" } = req.body || {};
     if (!planCode) return fail(res, 400, "VALIDATION_ERROR", "planCode ('starter', 'pro', or 'enterprise') is required");
 
     const months = Math.max(1, Math.min(12, parseInt(billingMonths, 10) || 1));
@@ -325,8 +471,107 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
     const baseUsd = toMoney(Number(plan.price_monthly) * months);
     const baseKhr = Math.round(baseUsd * platform.khrRate);
 
-    // Allocate unique cent / riel suffix so incoming ABA alert auto-matches 100% accurately
-    const { uniqueUsd, uniqueKhr } = await allocateUniqueAmount(baseUsd, baseKhr, chosenCurrency);
+    let promoResult = null;
+    if (String(promoCode || "").trim()) {
+      promoResult = await evaluatePromoCode(pool, promoCode, plan, months, req.user.restaurantId, platform.khrRate, false);
+    }
+
+    // Case A: 100% Free Promo (e.g. BEYOURLOVE) -> Activate IMMEDIATELY inside ACID transaction!
+    if (promoResult && promoResult.isFree) {
+      const txRef = generateTxRef(`PROMO-${promoResult.code}`);
+      const activated = await withTransaction(async (client) => {
+        const lockedPromo = await evaluatePromoCode(client, promoCode, plan, months, req.user.restaurantId, platform.khrRate, true);
+        if (!lockedPromo || !lockedPromo.isFree) {
+          const e = new Error("Promo code is no longer valid for free activation");
+          e.statusCode = 409;
+          e.code = "INVALID_PROMO";
+          throw e;
+        }
+
+        await client.query(
+          `UPDATE subscriptions SET status = 'cancelled', updated_at = NOW()
+           WHERE restaurant_id = $1 AND status IN ('active', 'pending')`,
+          [req.user.restaurantId]
+        );
+
+        const days = months * 30;
+        const subRes = await client.query(
+          `INSERT INTO subscriptions (
+             restaurant_id, plan_id, status, payment_method, currency, billing_months,
+             original_amount_usd, promo_code, discount_percent, amount_paid, amount_khr,
+             transaction_ref, verified_by, starts_at, ends_at
+           )
+           VALUES ($1,$2,'active','promo_free',$3,$4,$5,$6,$7,0.00,0,$8,$9,NOW(),NOW() + ($10 || ' days')::interval)
+           RETURNING *`,
+          [
+            req.user.restaurantId,
+            plan.id,
+            chosenCurrency,
+            months,
+            baseUsd,
+            lockedPromo.code,
+            lockedPromo.discountPercent,
+            txRef,
+            `promo:${lockedPromo.code}`,
+            String(days)
+          ]
+        );
+
+        await client.query(
+          `UPDATE promo_codes SET used_count = used_count + 1, updated_at = NOW() WHERE id = $1`,
+          [lockedPromo.id]
+        );
+        await client.query(
+          `UPDATE restaurants SET has_used_promo = TRUE, updated_at = NOW() WHERE id = $1`,
+          [req.user.restaurantId]
+        );
+
+        const rInfo = (await client.query(`SELECT name, slug FROM restaurants WHERE id = $1`, [req.user.restaurantId])).rows[0];
+        return { sub: subRes.rows[0], restaurant: rInfo, promo: lockedPromo };
+      });
+
+      // Notify Admin via Telegram immediately
+      sendAdminMessage(
+        [
+          `<b>PROMO ACTIVATED (100% FREE 1ST MONTH)</b>`,
+          `Restaurant: <b>${activated.restaurant?.name || "Unknown"}</b>`,
+          `Plan: <b>${plan.name} (30 days)</b>`,
+          `Promo Code: <code>${activated.promo.code}</code>`,
+          `Original Price: $${baseUsd.toFixed(2)} -> <b>$0.00</b>`,
+          `Live Storefront: /r/${activated.restaurant?.slug || ""}`
+        ].join("\n")
+      ).catch(() => {});
+
+      const activeSub = await getActiveSubscription(req.user.restaurantId);
+      return ok(
+        res,
+        {
+          subscriptionId: activated.sub.id,
+          status: "active",
+          paid: true,
+          activatedImmediately: true,
+          planCode: plan.code,
+          planName: plan.name,
+          promoCode: activated.promo.code,
+          discountPercent: activated.promo.discountPercent,
+          originalAmountUsd: baseUsd,
+          amountUsd: 0,
+          amountKhr: 0,
+          transactionRef: txRef,
+          restaurantSlug: activated.restaurant?.slug || "",
+          subscription: activeSub
+        },
+        `Promo '${activated.promo.code}' applied! Your ${plan.name} plan is now active for 30 days.`,
+        201
+      );
+    }
+
+    // Case B: Regular Paid OR Discounted Paid Promo (KAMONG 99%, SORIYA/CHITTA 99.99% floor $0.01/100 KHR)
+    const targetUsd = promoResult ? promoResult.finalUsd : baseUsd;
+    const targetKhr = promoResult ? promoResult.finalKhr : baseKhr;
+    const allowExactFirst = Boolean(promoResult);
+
+    const { uniqueUsd, uniqueKhr } = await allocateUniqueAmount(targetUsd, targetKhr, chosenCurrency, allowExactFirst);
     const khqrAmount = chosenCurrency === "KHR" ? uniqueKhr : uniqueUsd;
     const txRef = generateTxRef("KMG-SUB");
 
@@ -347,7 +592,6 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
 
     const qrDataUrl = await generateQrDataUrl(khqr.qrString, { width: 340, errorCorrectionLevel: "M" });
 
-    // Cancel old unsubmitted pending invoices for this restaurant
     await pool.query(
       `UPDATE subscriptions SET status = 'cancelled', updated_at = NOW()
        WHERE restaurant_id = $1 AND status = 'pending' AND receipt_url IS NULL`,
@@ -357,15 +601,19 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
     const { rows } = await pool.query(
       `INSERT INTO subscriptions (
          restaurant_id, plan_id, status, payment_method, currency, billing_months,
+         original_amount_usd, promo_code, discount_percent,
          amount_paid, amount_khr, transaction_ref, khqr_md5, khqr_payload
        )
-       VALUES ($1,$2,'pending','khqr',$3,$4,$5,$6,$7,$8,$9)
+       VALUES ($1,$2,'pending','khqr',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        RETURNING *`,
       [
         req.user.restaurantId,
         plan.id,
         chosenCurrency,
         months,
+        baseUsd,
+        promoResult ? promoResult.code : null,
+        promoResult ? promoResult.discountPercent : 0,
         uniqueUsd,
         uniqueKhr,
         txRef,
@@ -382,10 +630,16 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
       {
         subscriptionId: sub.id,
         status: "pending",
+        paid: false,
+        activatedImmediately: false,
         planCode: plan.code,
         planName: plan.name,
         billingMonths: months,
         currency: chosenCurrency,
+        originalAmountUsd: baseUsd,
+        originalAmountKhr: baseKhr,
+        promoCode: promoResult ? promoResult.code : null,
+        discountPercent: promoResult ? promoResult.discountPercent : 0,
         amountUsd: uniqueUsd,
         amountKhr: uniqueKhr,
         displayAmount: khqrAmount,
@@ -402,10 +656,13 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
         autoMatchEnabled: Boolean((botCfg.token && botCfg.channelId) || process.env.PAYMENT_WEBHOOK_SECRET),
         bakongApiEnabled: Boolean(String(process.env.BAKONG_API_TOKEN || "").trim())
       },
-      "ABA KHQR invoice created with unique auto-match amount.",
+      promoResult
+        ? `Promo '${promoResult.code}' (${promoResult.discountPercent}% off) applied! Scan ABA KHQR to pay.`
+        : "ABA KHQR invoice created with unique auto-match amount.",
       201
     );
   } catch (err) {
+    if (err.statusCode) return fail(res, err.statusCode, err.code || "ERROR", err.message);
     return next(err);
   }
 });
@@ -667,6 +924,10 @@ router.patch("/admin/subscriptions/:id/approve", authenticate, authorize("super_
          WHERE id = $3 RETURNING *`,
         [`admin:${req.user.email}`, String(days), sub.id]
       );
+      if (sub.promo_code) {
+        await client.query(`UPDATE promo_codes SET used_count = used_count + 1, updated_at = NOW() WHERE UPPER(code) = UPPER($1)`, [sub.promo_code]);
+        await client.query(`UPDATE restaurants SET has_used_promo = TRUE, updated_at = NOW() WHERE id = $1`, [sub.restaurant_id]);
+      }
       return up.rows[0];
     });
 
@@ -705,6 +966,112 @@ router.patch("/admin/restaurants/:id/toggle", authenticate, authorize("super_adm
     );
     if (!rows[0]) return fail(res, 404, "NOT_FOUND", "Restaurant not found");
     return ok(res, rows[0], `Restaurant ${rows[0].is_active ? "activated" : "suspended"}`);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+
+// ==================== SUPER ADMIN PROMO CODE MANAGEMENT ====================
+router.get("/admin/promos", authenticate, authorize("super_admin"), async (_req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, code, description, discount_percent, first_month_only, max_uses, used_count,
+              is_active, expires_at, created_at
+       FROM promo_codes
+       ORDER BY created_at ASC`
+    );
+    const now = Date.now();
+    return ok(
+      res,
+      rows.map((p) => {
+        const expMs = new Date(p.expires_at).getTime();
+        const isExpired = expMs <= now;
+        const daysLeft = isExpired ? 0 : Math.ceil((expMs - now) / (1000 * 60 * 60 * 24));
+        return {
+          id: p.id,
+          code: p.code,
+          description: p.description || "",
+          discountPercent: Number(p.discount_percent),
+          firstMonthOnly: p.first_month_only,
+          maxUses: p.max_uses,
+          usedCount: p.used_count,
+          isActive: p.is_active,
+          isExpired,
+          daysLeft,
+          expiresAt: p.expires_at,
+          createdAt: p.created_at
+        };
+      })
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post("/admin/promos", authenticate, authorize("super_admin"), async (req, res, next) => {
+  try {
+    const { code, description = "", discountPercent, validDays = 14, maxUses = null, firstMonthOnly = true } = req.body || {};
+    const cleanCode = String(code || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    const disc = Number(discountPercent);
+    const days = Math.max(1, Math.min(365, parseInt(validDays, 10) || 14));
+    const maxU = maxUses !== "" && maxUses !== null && maxUses !== undefined ? Math.max(1, parseInt(maxUses, 10)) : null;
+
+    if (!cleanCode || cleanCode.length < 3) {
+      return fail(res, 400, "VALIDATION_ERROR", "Promo code must be at least 3 letters/numbers");
+    }
+    if (!Number.isFinite(disc) || disc <= 0 || disc > 100) {
+      return fail(res, 400, "VALIDATION_ERROR", "discountPercent must be between 0.01 and 100");
+    }
+
+    const { rows } = await pool.query(
+      `INSERT INTO promo_codes (code, description, discount_percent, first_month_only, max_uses, is_active, expires_at)
+       VALUES ($1, $2, $3, $4, $5, TRUE, NOW() + ($6 || ' days')::interval)
+       RETURNING *`,
+      [cleanCode, String(description).trim() || `${disc}% off first month`, disc, Boolean(firstMonthOnly), maxU, String(days)]
+    );
+    return ok(res, rows[0], `Promo code '${cleanCode}' created (valid ${days} days)`, 201);
+  } catch (err) {
+    if (err.code === "23505") return fail(res, 409, "CONFLICT", "A promo code with that name already exists");
+    return next(err);
+  }
+});
+
+router.patch("/admin/promos/:id", authenticate, authorize("super_admin"), async (req, res, next) => {
+  try {
+    const { isActive, extendDays, maxUses } = req.body || {};
+    const extDays = extendDays ? Math.max(1, Math.min(365, parseInt(extendDays, 10))) : null;
+    const hasMax = maxUses !== undefined;
+    const maxVal = hasMax && maxUses !== "" && maxUses !== null ? Math.max(1, parseInt(maxUses, 10)) : null;
+
+    const { rows } = await pool.query(
+      `UPDATE promo_codes
+       SET is_active = COALESCE($1, is_active),
+           expires_at = CASE WHEN $2::int IS NOT NULL THEN GREATEST(NOW(), expires_at) + ($2::text || ' days')::interval ELSE expires_at END,
+           max_uses = CASE WHEN $3::boolean THEN $4 ELSE max_uses END,
+           updated_at = NOW()
+       WHERE id = $5
+       RETURNING *`,
+      [
+        isActive !== undefined ? Boolean(isActive) : null,
+        extDays,
+        hasMax,
+        maxVal,
+        req.params.id
+      ]
+    );
+    if (!rows[0]) return fail(res, 404, "NOT_FOUND", "Promo code not found");
+    return ok(res, rows[0], extDays ? `Extended '${rows[0].code}' by +${extDays} days` : `Promo code '${rows[0].code}' updated`);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.delete("/admin/promos/:id", authenticate, authorize("super_admin"), async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(`DELETE FROM promo_codes WHERE id = $1 RETURNING code`, [req.params.id]);
+    if (!rows[0]) return fail(res, 404, "NOT_FOUND", "Promo code not found");
+    return ok(res, rows[0], `Promo code '${rows[0].code}' deleted`);
   } catch (err) {
     return next(err);
   }

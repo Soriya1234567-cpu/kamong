@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS restaurants (
     about_hero_image TEXT,
     about_highlights JSONB NOT NULL DEFAULT '[]'::jsonb,
     about_gallery JSONB NOT NULL DEFAULT '[]'::jsonb,
+    has_used_promo BOOLEAN NOT NULL DEFAULT FALSE,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -59,9 +60,12 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     status VARCHAR(20) NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending', 'active', 'rejected', 'expired', 'cancelled')),
     payment_method VARCHAR(30) NOT NULL DEFAULT 'khqr'
-        CHECK (payment_method IN ('khqr', 'bank_transfer')),
+        CHECK (payment_method IN ('khqr', 'bank_transfer', 'promo_free')),
     currency VARCHAR(10) NOT NULL DEFAULT 'KHR' CHECK (currency IN ('USD', 'KHR')),
     billing_months INT NOT NULL DEFAULT 1 CHECK (billing_months > 0),
+    original_amount_usd NUMERIC(12, 2),
+    promo_code VARCHAR(40),
+    discount_percent NUMERIC(6, 2) NOT NULL DEFAULT 0,
     amount_paid NUMERIC(12, 2) NOT NULL CHECK (amount_paid >= 0),
     amount_khr BIGINT NOT NULL DEFAULT 0,
     transaction_ref VARCHAR(80) NOT NULL UNIQUE,
@@ -283,3 +287,21 @@ CREATE TABLE IF NOT EXISTS platform_inquiries (
     is_read BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+
+-- 17. Subscription Promotion Codes (14-Day Expiry, First Month Discounts)
+CREATE TABLE IF NOT EXISTS promo_codes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code VARCHAR(40) NOT NULL UNIQUE,
+    description VARCHAR(220),
+    discount_percent NUMERIC(6, 2) NOT NULL CHECK (discount_percent > 0 AND discount_percent <= 100),
+    first_month_only BOOLEAN NOT NULL DEFAULT TRUE,
+    max_uses INT CHECK (max_uses IS NULL OR max_uses > 0),
+    used_count INT NOT NULL DEFAULT 0 CHECK (used_count >= 0),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_promo_codes_code ON promo_codes(UPPER(code));

@@ -7,6 +7,7 @@
     activeView: "home",
     onboardingPlan: null,
     onboardingCurrency: "USD",
+    appliedPromo: null,
     pendingSubscriptionId: null,
     bakongPollInterval: null
   };
@@ -122,11 +123,13 @@
     const plan = translatePlan(raw);
     state.onboardingPlan = plan;
     state.onboardingCurrency = "USD";
+    state.appliedPromo = null;
     state.pendingSubscriptionId = null;
     stopBakongPolling();
 
-    document.getElementById("onboardSelectedPlanLabel").textContent =
-      `${plan.displayName} — ${money(plan.priceMonthly)} ${t("saas_per_month")} (${khr(plan.priceKhr)})`;
+    const pIn = document.getElementById("onboardPromoInput");
+    if (pIn) pIn.value = "";
+    renderOnboardPromoSummary();
     document.getElementById("onboardStep1Form").classList.remove("hidden");
     document.getElementById("onboardStep2Box").classList.add("hidden");
     const m = document.getElementById("onboardingModal");
@@ -142,6 +145,68 @@
     m.classList.remove("flex");
   }
 
+  function renderOnboardPromoSummary() {
+    const plan = state.onboardingPlan;
+    if (!plan) return;
+    const lbl = document.getElementById("onboardSelectedPlanLabel");
+    const badge = document.getElementById("onboardPromoBadge");
+    const btnLbl = document.getElementById("onboardStep1SubmitLabel");
+    const btn = document.getElementById("onboardStep1SubmitBtn");
+
+    if (state.appliedPromo) {
+      const p = state.appliedPromo;
+      if (p.isFree) {
+        lbl.innerHTML = `${escapeHtml(plan.displayName)} — <span class="line-through text-slate-400">${money(p.originalUsd)}</span> <span class="text-emerald-700 font-black">$0.00 (${escapeHtml(t("promo_free_badge"))})</span>`;
+        if (btnLbl) btnLbl.textContent = t("promo_activate_free_btn");
+        if (btn) btn.className = "w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition";
+      } else {
+        lbl.innerHTML = `${escapeHtml(plan.displayName)} — <span class="line-through text-slate-400">${money(p.originalUsd)}</span> <span class="text-emerald-700 font-black">${money(p.finalUsd)} (${khr(p.finalKhr)})</span>`;
+        if (btnLbl) btnLbl.textContent = t("onb_continue_pay");
+        if (btn) btn.className = "w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition";
+      }
+      if (badge) {
+        badge.classList.remove("hidden");
+        badge.innerHTML = `
+          <div>
+            <span class="font-mono font-black">${escapeHtml(p.code)}</span>
+            <span class="ml-1 font-bold">(-${p.discountPercent}% 1st month)</span>
+            <div class="text-[10px] text-emerald-700">${escapeHtml(t("promo_expires_label"))}: ${new Date(p.expiresAt).toLocaleDateString()} (${p.daysRemaining}d left)</div>
+          </div>
+          <button type="button" id="removeOnboardPromoBtn" class="px-2 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-800 text-[11px] font-extrabold">${escapeHtml(t("promo_remove"))}</button>`;
+        document.getElementById("removeOnboardPromoBtn")?.addEventListener("click", () => {
+          state.appliedPromo = null;
+          const pIn = document.getElementById("onboardPromoInput");
+          if (pIn) pIn.value = "";
+          renderOnboardPromoSummary();
+        });
+      }
+    } else {
+      lbl.textContent = `${plan.displayName} — ${money(plan.priceMonthly)} ${t("saas_per_month")} (${khr(plan.priceKhr)})`;
+      if (badge) badge.classList.add("hidden");
+      if (btnLbl) btnLbl.textContent = t("onb_continue_pay");
+      if (btn) btn.className = "w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition";
+    }
+  }
+
+  async function applyOnboardPromo() {
+    const code = (document.getElementById("onboardPromoInput")?.value || "").trim();
+    if (!code) return toast("Please enter a promo code", "warning");
+    try {
+      const res = await request("/promos/validate", {
+        method: "POST",
+        skipAuth: true,
+        body: { code, planCode: state.onboardingPlan?.code || "pro", billingMonths: 1 }
+      });
+      state.appliedPromo = res.data;
+      renderOnboardPromoSummary();
+      toast(res.message, "success");
+    } catch (err) {
+      state.appliedPromo = null;
+      renderOnboardPromoSummary();
+      toast(err.message, "error");
+    }
+  }
+
   async function initiateSubscriptionInvoice() {
     const plan = state.onboardingPlan;
     if (!plan) return;
@@ -152,10 +217,35 @@
     try {
       const res = await request("/subscriptions/initiate", {
         method: "POST",
-        body: { planCode: plan.code, billingMonths: 1, currency: state.onboardingCurrency }
+        body: {
+          planCode: plan.code,
+          billingMonths: 1,
+          currency: state.onboardingCurrency,
+          promoCode: state.appliedPromo ? state.appliedPromo.code : ""
+        }
       });
       const inv = res.data;
+
+      // 100% Free Promo (e.g. BEYOURLOVE) -> Activated Immediately!
+      if (inv.activatedImmediately) {
+        stopBakongPolling();
+        toast(res.message || "Plan activated for free! Opening your dashboard...", "success");
+        setTimeout(() => { window.location.href = "/dashboard.html"; }, 1000);
+        return;
+      }
+
       state.pendingSubscriptionId = inv.subscriptionId;
+      const origLine = document.getElementById("checkoutOriginalPriceLine");
+      const promoPill = document.getElementById("checkoutPromoPill");
+      if (inv.promoCode && origLine && promoPill) {
+        origLine.textContent = inv.currency === "KHR" ? khr(inv.originalAmountKhr) : money(inv.originalAmountUsd);
+        origLine.classList.remove("hidden");
+        promoPill.textContent = `${inv.promoCode} • -${inv.discountPercent}% (1st Month)`;
+        promoPill.classList.remove("hidden");
+      } else {
+        origLine?.classList.add("hidden");
+        promoPill?.classList.add("hidden");
+      }
       document.getElementById("onboardMerchantLabel").textContent = `${inv.merchantName} (${inv.merchantCity})`;
       document.getElementById("checkoutAmountDisplay").textContent = formatKhqrAmount(inv.displayAmount, inv.currency);
       const accInfo = inv.bankAccountNumber
@@ -234,6 +324,8 @@
 
     document.getElementById("closeOnboardingBtn")?.addEventListener("click", closeOnboarding);
 
+    document.getElementById("onboardApplyPromoBtn")?.addEventListener("click", applyOnboardPromo);
+
     document.getElementById("onboardStep1Form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
@@ -244,10 +336,15 @@
         });
         setToken(res.data.token);
         setStoredUser(res.data.user);
-        toast("Restaurant registered. Complete Bakong KHQR payment to activate.", "success");
-        document.getElementById("onboardStep1Form").classList.add("hidden");
-        document.getElementById("onboardStep2Box").classList.remove("hidden");
-        await initiateSubscriptionInvoice();
+        if (state.appliedPromo && state.appliedPromo.isFree) {
+          toast("Restaurant registered! Activating your free 1st month...", "success");
+          await initiateSubscriptionInvoice();
+        } else {
+          toast("Restaurant registered. Complete ABA KHQR payment to activate.", "success");
+          document.getElementById("onboardStep1Form").classList.add("hidden");
+          document.getElementById("onboardStep2Box").classList.remove("hidden");
+          await initiateSubscriptionInvoice();
+        }
       } catch (err) {
         toast(err.message, "error");
       }
