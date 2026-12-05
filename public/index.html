@@ -10,36 +10,35 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- CLEAN STICKY NAVBAR (No Scan QR / Track clutter) -->
-  <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-orange-100 shadow-sm">
+  <!-- CLEAN EXECUTIVE NAVBAR -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="flex items-center justify-between py-3 gap-3">
         <div class="flex items-center gap-3">
           <a href="#home" data-nav="home" class="flex items-center gap-2.5 group">
-            <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center text-white shadow-md group-hover:scale-105 transition">
+            <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shadow-md group-hover:scale-105 transition">
               <i data-lucide="utensils-crossed" class="w-5 h-5"></i>
             </div>
             <div>
               <div class="font-extrabold text-lg leading-tight tracking-tight text-slate-900">
-                Kamong <span class="text-orange-500 font-bold text-base">កម្ម៉ង់</span>
+                Kamong <span class="text-orange-600 font-bold text-base">កម្ម៉ង់</span>
               </div>
-              <div id="navRestaurantSubtitle" class="text-[11px] font-semibold text-slate-500 truncate max-w-[140px]">Kamong Bistro</div>
+              <div id="navRestaurantSubtitle" class="text-[11px] font-semibold text-slate-500 truncate max-w-[150px]">Restaurant Platform</div>
             </div>
           </a>
 
-          <div id="restaurantSwitcherWrap" class="hidden items-center bg-orange-50 border border-orange-200 rounded-xl px-2.5 py-1.5">
+          <div id="restaurantSwitcherWrap" class="hidden items-center bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5">
             <i data-lucide="store" class="w-3.5 h-3.5 text-orange-600 mr-1.5"></i>
-            <select id="restaurantSwitcher" class="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer">
-              <option value="kamong-bistro">Kamong Bistro</option>
-            </select>
+            <select id="restaurantSwitcher" class="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"></select>
           </div>
         </div>
 
-        <nav class="hidden md:flex items-center gap-1 lg:gap-1.5">
+        <nav class="hidden md:flex items-center gap-1">
           <button data-nav="home" data-i18n="nav_home" class="nav-link px-3 py-2 rounded-xl text-sm font-bold text-slate-700 hover:bg-orange-50 hover:text-orange-600 transition">Home</button>
           <button data-nav="menu" data-i18n="nav_menu" class="nav-link px-3 py-2 rounded-xl text-sm font-bold text-slate-700 hover:bg-orange-50 hover:text-orange-600 transition">Menu</button>
 
@@ -49,7 +48,7 @@
               <i data-lucide="chevron-down" class="w-4 h-4"></i>
             </button>
             <div class="nav-dropdown-menu absolute left-0 top-full pt-2 w-80 z-50">
-              <div class="bg-white rounded-2xl shadow-2xl border border-orange-100 p-2 space-y-1">
+              <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 p-2 space-y-1">
                 <button data-nav="service-dinein" class="w-full text-left flex items-start gap-3 p-2.5 rounded-xl hover:bg-orange-50 transition">
                   <div class="w-9 h-9 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center shrink-0"><i data-lucide="qr-code" class="w-4 h-4"></i></div>
                   <div>
@@ -72,11 +71,11 @@
                   </div>
                 </button>
                 <div class="border-t border-slate-100 my-1"></div>
-                <button data-nav="service-plans" class="w-full text-left flex items-start gap-3 p-2.5 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 hover:from-amber-100 hover:to-orange-100 transition">
-                  <div class="w-9 h-9 rounded-xl bg-orange-500 text-white flex items-center justify-center shrink-0"><i data-lucide="sparkles" class="w-4 h-4"></i></div>
+                <button data-nav="service-plans" class="w-full text-left flex items-start gap-3 p-2.5 rounded-xl bg-slate-50 hover:bg-orange-50 transition">
+                  <div class="w-9 h-9 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center shrink-0"><i data-lucide="crown" class="w-4 h-4"></i></div>
                   <div>
-                    <div class="text-sm font-extrabold text-orange-700" data-i18n="srv_plans_title">For Restaurants / 7-Day Trial</div>
-                    <div class="text-xs text-orange-600/90" data-i18n="srv_plans_sub">Try Pro free for 7 days or subscribe a plan</div>
+                    <div class="text-sm font-extrabold text-slate-900" data-i18n="srv_plans_title">For Restaurants / Pricing</div>
+                    <div class="text-xs text-slate-500" data-i18n="srv_plans_sub">Subscribe via Bakong KHQR and launch your POS</div>
                   </div>
                 </button>
               </div>
@@ -88,9 +87,12 @@
         </nav>
 
         <div class="flex items-center gap-2">
-          <button type="button" class="lang-toggle-btn px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-orange-50 text-xs font-extrabold text-slate-800 transition">🇰🇭 ខ្មែរ</button>
+          <button type="button" class="lang-toggle-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-orange-50 text-xs font-extrabold text-slate-800 transition">
+            <i data-lucide="globe" class="w-3.5 h-3.5 text-orange-600"></i>
+            <span class="lang-toggle-label">ខ្មែរ</span>
+          </button>
           <button id="customerAccountBtn" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-extrabold text-emerald-800 transition">
-            <i data-lucide="user-circle" class="w-4 h-4"></i>
+            <i data-lucide="user" class="w-4 h-4"></i>
             <span id="customerAccountBtnLabel" data-i18n="nav_signin">Sign In</span>
           </button>
           <button id="openCartBtn" class="relative inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold shadow-sm btn-3d transition">
@@ -106,43 +108,74 @@
         </div>
       </div>
 
-      <div id="mobileNavPanel" class="hidden md:hidden pb-4 border-t border-orange-100 pt-3 space-y-2">
+      <!-- Mobile Menu -->
+      <div id="mobileNavPanel" class="hidden md:hidden pb-4 border-t border-slate-100 pt-3 space-y-2">
         <div id="mobileSwitcherWrap" class="hidden items-center gap-2 px-2 pb-2">
           <span class="text-xs font-bold text-slate-500">Restaurant:</span>
-          <select id="mobileRestaurantSwitcher" class="flex-1 bg-orange-50 border border-orange-200 rounded-lg px-2 py-1.5 text-xs font-bold"></select>
+          <select id="mobileRestaurantSwitcher" class="flex-1 bg-slate-100 border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold"></select>
         </div>
         <div class="grid grid-cols-2 gap-1.5">
           <button data-nav="home" data-i18n="nav_home" class="text-left px-3 py-2 rounded-xl text-sm font-bold bg-slate-50">Home</button>
           <button data-nav="menu" data-i18n="nav_menu" class="text-left px-3 py-2 rounded-xl text-sm font-bold bg-slate-50">Menu</button>
-          <button data-nav="service-dinein" data-i18n="srv_dinein_title" class="text-left px-3 py-2 rounded-xl text-sm font-bold bg-orange-50 text-orange-700">QR Dine-In</button>
+          <button data-nav="service-dinein" data-i18n="srv_dinein_title" class="text-left px-3 py-2 rounded-xl text-sm font-bold bg-orange-50 text-orange-700">Dine-In QR</button>
           <button data-nav="service-takeaway" data-i18n="srv_takeaway_title" class="text-left px-3 py-2 rounded-xl text-sm font-bold bg-emerald-50 text-emerald-700">Takeaway</button>
           <button data-nav="service-reservation" data-i18n="srv_resv_title" class="text-left px-3 py-2 rounded-xl text-sm font-bold bg-sky-50 text-sky-700">Reservation</button>
-          <button data-nav="service-plans" data-i18n="srv_plans_title" class="text-left px-3 py-2 rounded-xl text-sm font-bold bg-amber-50 text-amber-800">7-Day Trial</button>
+          <button data-nav="service-plans" data-i18n="srv_plans_title" class="text-left px-3 py-2 rounded-xl text-sm font-bold bg-slate-100 text-slate-800">Pricing</button>
           <button data-nav="about" data-i18n="nav_about" class="text-left px-3 py-2 rounded-xl text-sm font-bold bg-slate-50">About</button>
           <button data-nav="contact" data-i18n="nav_contact" class="text-left px-3 py-2 rounded-xl text-sm font-bold bg-slate-50">Contact</button>
         </div>
-        <button id="mobileCustomerAccountBtn" class="w-full py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">👤 Customer Account / Sign In</button>
+        <button id="mobileCustomerAccountBtn" class="w-full py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold inline-flex items-center justify-center gap-2">
+          <i data-lucide="user" class="w-4 h-4"></i>
+          <span id="mobileCustomerAccountLabel" data-i18n="btn_customer_signin">Sign In / Register</span>
+        </button>
       </div>
     </div>
   </header>
 
-  <div id="tableDetectedBanner" class="hidden bg-emerald-600 text-white text-xs sm:text-sm font-bold py-2 px-4 text-center">
-    <span class="inline-flex items-center gap-2"><i data-lucide="qr-code" class="w-4 h-4"></i><span id="tableDetectedText">QR Table T01 connected!</span></span>
+  <div id="tableDetectedBanner" class="hidden bg-emerald-700 text-white text-xs sm:text-sm font-bold py-2 px-4 text-center">
+    <span class="inline-flex items-center gap-2"><i data-lucide="qr-code" class="w-4 h-4"></i><span id="tableDetectedText">Table QR connected</span></span>
   </div>
 
-  <main class="flex-1 pb-20">
-    <!-- 1. HOME -->
+  <main class="flex-1 pb-24">
+    <!-- 1. HOME VIEW (Adapts cleanly between SaaS Platform Landing when 0 active restaurants exist, and Active Restaurant Storefront) -->
     <section id="view-home" class="view-section">
-      <div class="relative overflow-hidden bg-gradient-to-br from-orange-50 via-amber-50/70 to-white border-b border-orange-100">
+      <!-- Empty Platform SaaS Banner (Shown only when 0 subscribed restaurants exist yet) -->
+      <div id="platformEmptyHero" class="hidden bg-gradient-to-br from-slate-950 via-slate-900 to-orange-950 text-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28 text-center space-y-6">
+          <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-bold text-amber-300">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <span>Kamong Multi-Tenant Restaurant Operating System</span>
+          </div>
+          <h1 class="text-4xl sm:text-6xl font-extrabold tracking-tight max-w-4xl mx-auto leading-tight">
+            Launch Your Digital Restaurant With Real QR Ordering & Bakong KHQR
+          </h1>
+          <p class="text-slate-300 max-w-2xl mx-auto text-base sm:text-lg leading-relaxed">
+            No demo clutter. Register your restaurant, activate your plan with verified Bakong KHQR payment, upload your dishes, customize your About page, and manage live Kitchen, Cashier, and Profit reports in one platform.
+          </p>
+          <div class="flex flex-wrap justify-center gap-3 pt-4">
+            <button data-nav="service-plans" class="px-7 py-4 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center gap-2 shadow-xl transition">
+              <i data-lucide="crown" class="w-4 h-4"></i>
+              <span>Register Restaurant & View Pricing</span>
+            </button>
+            <a href="/dashboard.html" class="px-7 py-4 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-extrabold text-sm inline-flex items-center gap-2 transition">
+              <i data-lucide="shield-check" class="w-4 h-4 text-amber-400"></i>
+              <span>Owner / Admin Portal</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Restaurant Storefront Hero -->
+      <div id="restaurantHeroSection" class="relative overflow-hidden bg-gradient-to-br from-orange-50 via-amber-50/60 to-white border-b border-orange-100">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 grid lg:grid-cols-2 gap-12 items-center">
           <div class="space-y-6">
-            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-orange-200 shadow-sm text-xs font-extrabold text-orange-600">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-orange-200 shadow-sm text-xs font-extrabold text-orange-700">
               <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-              <span data-i18n="hero_badge">Live QR Ordering & Smart Restaurant Platform</span>
+              <span data-i18n="hero_badge">Real-Time QR Ordering & Restaurant Operating System</span>
             </div>
             <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.12]">
               <span data-i18n="hero_prefix">Fresh Flavors at</span>
-              <span id="heroRestaurantName" class="text-transparent bg-clip-text bg-gradient-to-r from-orange-500 to-amber-500">Kamong Bistro</span>
+              <span id="heroRestaurantName" class="text-transparent bg-clip-text bg-gradient-to-r from-orange-500 to-amber-600">Kamong</span>
             </h1>
             <p id="heroTagline" class="text-lg text-slate-600 max-w-xl leading-relaxed"></p>
             <div class="flex flex-wrap gap-3 pt-2">
@@ -150,10 +183,10 @@
                 <i data-lucide="utensils" class="w-4 h-4"></i><span data-i18n="hero_cta_menu">Explore Menu & Order</span>
               </button>
               <button data-nav="service-reservation" class="px-6 py-3.5 rounded-2xl bg-white hover:bg-slate-50 text-slate-900 border-2 border-slate-200 font-extrabold text-sm inline-flex items-center gap-2 transition">
-                <i data-lucide="calendar-heart" class="w-4 h-4 text-orange-500"></i><span data-i18n="hero_cta_book">Book a Table</span>
+                <i data-lucide="calendar-check" class="w-4 h-4 text-orange-500"></i><span data-i18n="hero_cta_book">Book a Table</span>
               </button>
               <button data-nav="service-plans" class="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold text-sm inline-flex items-center gap-2 transition">
-                <i data-lucide="sparkles" class="w-4 h-4"></i><span data-i18n="hero_cta_saas">Try Pro Free 7 Days</span>
+                <i data-lucide="crown" class="w-4 h-4"></i><span data-i18n="hero_cta_saas">Launch Your Restaurant</span>
               </button>
             </div>
             <div class="flex flex-wrap gap-2.5 pt-1">
@@ -165,16 +198,16 @@
               </button>
             </div>
             <div class="grid grid-cols-3 gap-4 pt-2 max-w-md">
-              <div class="bg-white/80 backdrop-blur rounded-2xl p-3 border border-orange-100"><div class="text-xl font-black text-slate-900">15 min</div><div class="text-xs font-semibold text-slate-500" data-i18n="stat_prep">Avg Kitchen Prep</div></div>
-              <div class="bg-white/80 backdrop-blur rounded-2xl p-3 border border-orange-100"><div class="text-xl font-black text-emerald-600">ABA KHQR</div><div class="text-xs font-semibold text-slate-500" data-i18n="stat_pay">Cash, ABA KHQR & Card</div></div>
-              <div class="bg-white/80 backdrop-blur rounded-2xl p-3 border border-orange-100"><div class="text-xl font-black text-orange-500">Live</div><div class="text-xs font-semibold text-slate-500" data-i18n="stat_live">Order Tracking</div></div>
+              <div class="bg-white/90 rounded-2xl p-3 border border-slate-200/80"><div class="text-xl font-black text-slate-900">15 min</div><div class="text-xs font-semibold text-slate-500" data-i18n="stat_prep">Avg Kitchen Prep</div></div>
+              <div class="bg-white/90 rounded-2xl p-3 border border-slate-200/80"><div class="text-xl font-black text-rose-600">KHQR</div><div class="text-xs font-semibold text-slate-500" data-i18n="stat_pay">Cash, Bakong KHQR & Card</div></div>
+              <div class="bg-white/90 rounded-2xl p-3 border border-slate-200/80"><div class="text-xl font-black text-orange-600">Live</div><div class="text-xs font-semibold text-slate-500" data-i18n="stat_live">Live Order Tracking</div></div>
             </div>
           </div>
 
           <div class="relative flex justify-center">
             <div class="relative w-full max-w-md">
-              <div class="absolute -inset-4 bg-gradient-to-tr from-orange-300/30 via-amber-200/30 to-emerald-200/30 rounded-full blur-3xl"></div>
-              <div class="relative bg-white rounded-[2rem] border-2 border-orange-100 shadow-2xl p-6">
+              <div class="absolute -inset-4 bg-gradient-to-tr from-orange-300/25 via-amber-200/25 to-emerald-200/25 rounded-full blur-3xl"></div>
+              <div class="relative bg-white rounded-[2rem] border border-slate-200 shadow-2xl p-6">
                 <svg viewBox="0 0 360 250" class="w-full h-auto" xmlns="http://www.w3.org/2000/svg">
                   <defs>
                     <linearGradient id="bowlGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f97316"/><stop offset="100%" stop-color="#ea580c"/></linearGradient>
@@ -195,14 +228,17 @@
                   <path d="M112 146 Q180 162 248 146" stroke="#fed7aa" stroke-width="4" fill="none" stroke-linecap="round"/>
                   <rect x="144" y="206" width="72" height="14" rx="6" fill="#c2410c"/>
                   <g class="animate-float"><rect x="20" y="24" width="124" height="40" rx="12" fill="#ffffff" stroke="#fed7aa" stroke-width="2"/><circle cx="40" cy="44" r="9" fill="#10b981"/><text x="56" y="41" font-size="10" font-weight="800" fill="#0f172a">Kitchen Live</text><text x="56" y="53" font-size="9" font-weight="600" fill="#64748b">Dine-In & Delivery</text></g>
-                  <g class="animate-float-delay"><rect x="224" y="182" width="120" height="44" rx="12" fill="#0f172a"/><text x="238" y="201" font-size="10" font-weight="800" fill="#fbbf24">7-Day Pro Trial</text><text x="238" y="215" font-size="9" font-weight="600" fill="#cbd5e1">Real ABA KHQR</text></g>
+                  <g class="animate-float-delay"><rect x="220" y="182" width="124" height="44" rx="12" fill="#0f172a"/><text x="234" y="201" font-size="10" font-weight="800" fill="#fbbf24">Bakong KHQR</text><text x="234" y="215" font-size="9" font-weight="600" fill="#cbd5e1">Verified Payments</text></g>
                 </svg>
-                <div class="mt-4 flex items-center justify-between bg-slate-50 rounded-2xl p-3.5 border border-slate-100">
+                <div class="mt-4 flex items-center justify-between bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70">
                   <div>
                     <div class="text-xs font-bold text-slate-500" data-i18n="hours_label">Opening Hours</div>
                     <div id="heroHours" class="text-sm font-extrabold text-slate-900">Daily 7:00 AM - 10:00 PM</div>
                   </div>
-                  <button data-nav="service-dinein" data-i18n="try_qr_table" class="px-3.5 py-2 rounded-xl bg-orange-100 text-orange-700 font-bold text-xs hover:bg-orange-200 transition">Try QR Table →</button>
+                  <button data-nav="service-dinein" class="px-3.5 py-2 rounded-xl bg-orange-100 text-orange-700 font-bold text-xs hover:bg-orange-200 inline-flex items-center gap-1 transition">
+                    <span data-i18n="try_qr_table">View Table QRs</span>
+                    <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                  </button>
                 </div>
               </div>
             </div>
@@ -210,7 +246,8 @@
         </div>
       </div>
 
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+      <!-- Featured Menu Preview -->
+      <div id="homeFeaturedWrapper" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div class="flex flex-wrap items-end justify-between gap-4 mb-8">
           <div>
             <span class="text-xs font-extrabold uppercase tracking-wider text-orange-600" data-i18n="featured_kicker">Fresh From Our Kitchen</span>
@@ -223,6 +260,7 @@
         <div id="homeFeaturedGrid" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-6"></div>
       </div>
 
+      <!-- Platform Workflow Section -->
       <div class="bg-slate-900 text-white py-16">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div class="text-center max-w-2xl mx-auto mb-12">
@@ -232,11 +270,11 @@
           <div class="grid md:grid-cols-3 gap-6">
             <div class="bg-slate-800/80 border border-slate-700 rounded-3xl p-6 space-y-3"><div class="w-12 h-12 rounded-2xl bg-orange-500/20 text-orange-400 flex items-center justify-center"><i data-lucide="smartphone" class="w-6 h-6"></i></div><h3 class="text-lg font-extrabold" data-i18n="how_1_title">1. Scan QR or Order Delivery</h3><p class="text-sm text-slate-300" data-i18n="how_1_desc"></p></div>
             <div class="bg-slate-800/80 border border-slate-700 rounded-3xl p-6 space-y-3"><div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center"><i data-lucide="chef-hat" class="w-6 h-6"></i></div><h3 class="text-lg font-extrabold" data-i18n="how_2_title">2. Live Kitchen & Cashier Sync</h3><p class="text-sm text-slate-300" data-i18n="how_2_desc"></p></div>
-            <div class="bg-slate-800/80 border border-slate-700 rounded-3xl p-6 space-y-3"><div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center"><i data-lucide="trending-up" class="w-6 h-6"></i></div><h3 class="text-lg font-extrabold" data-i18n="how_3_title">3. 7-Day Pro Trial & Profit Reports</h3><p class="text-sm text-slate-300" data-i18n="how_3_desc"></p></div>
+            <div class="bg-slate-800/80 border border-slate-700 rounded-3xl p-6 space-y-3"><div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center"><i data-lucide="trending-up" class="w-6 h-6"></i></div><h3 class="text-lg font-extrabold" data-i18n="how_3_title">3. Real Bakong Billing & Analytics</h3><p class="text-sm text-slate-300" data-i18n="how_3_desc"></p></div>
           </div>
           <div class="mt-10 text-center">
             <button data-nav="service-plans" class="px-7 py-4 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-extrabold text-sm shadow-lg inline-flex items-center gap-2">
-              <i data-lucide="crown" class="w-4 h-4"></i><span data-i18n="how_cta">Own a Restaurant? Start 7-Day Free Pro Trial</span>
+              <i data-lucide="crown" class="w-4 h-4"></i><span data-i18n="how_cta">Own a Restaurant? View Subscription Packages</span>
             </button>
           </div>
         </div>
@@ -250,7 +288,7 @@
           <span class="text-xs font-extrabold uppercase tracking-wider text-orange-600" data-i18n="menu_kicker">Live Digital Menu</span>
           <h1 class="text-3xl font-extrabold text-slate-900" data-i18n="menu_title">Order Your Favorites</h1>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5 bg-white p-2.5 rounded-2xl border border-orange-200 shadow-sm">
+        <div class="flex flex-wrap items-center gap-2.5 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm">
           <div class="inline-flex rounded-xl bg-slate-100 p-1">
             <button id="modeDineInBtn" data-i18n="mode_dinein" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-orange-500 text-white transition">Dine-In</button>
             <button id="modeTakeawayBtn" data-i18n="mode_takeaway" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold text-slate-600 transition">Takeaway / Delivery</button>
@@ -260,8 +298,8 @@
             <select id="customerTableSelect" class="bg-orange-50 border border-orange-200 rounded-xl px-3 py-1.5 text-xs font-extrabold text-slate-900 focus:outline-none"></select>
           </div>
           <div id="takeawayFulfillmentWrap" class="hidden inline-flex rounded-xl bg-emerald-50 border border-emerald-200 p-0.5">
-            <button id="fulfillPickupBtn" type="button" class="px-3 py-1 rounded-lg text-xs font-extrabold bg-emerald-600 text-white">🛍️ <span data-i18n="fulfill_pickup">Counter Pickup</span></button>
-            <button id="fulfillDeliveryBtn" type="button" class="px-3 py-1 rounded-lg text-xs font-extrabold text-emerald-800">🛵 <span data-i18n="fulfill_delivery">Delivery to Location</span></button>
+            <button id="fulfillPickupBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-extrabold bg-emerald-600 text-white"><i data-lucide="shopping-bag" class="w-3.5 h-3.5"></i><span data-i18n="fulfill_pickup">Counter Pickup</span></button>
+            <button id="fulfillDeliveryBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-extrabold text-emerald-800"><i data-lucide="bike" class="w-3.5 h-3.5"></i><span data-i18n="fulfill_delivery">Delivery to Location</span></button>
           </div>
           <div class="flex items-center gap-1.5 pl-1 border-l border-slate-200">
             <button data-open-scanner class="p-2 rounded-xl bg-orange-50 text-orange-600 hover:bg-orange-100" title="Scan Table QR"><i data-lucide="scan-line" class="w-4 h-4"></i></button>
@@ -291,13 +329,15 @@
 
     <!-- 3A. DINE-IN QR -->
     <section id="view-service-dinein" class="view-section hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
-      <div class="bg-gradient-to-r from-orange-500 to-amber-500 rounded-3xl p-8 text-white flex flex-col md:flex-row items-center justify-between gap-6">
+      <div class="bg-gradient-to-r from-orange-500 to-amber-600 rounded-3xl p-8 text-white flex flex-col md:flex-row items-center justify-between gap-6">
         <div class="space-y-2 max-w-2xl">
           <span class="px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold" data-i18n="dinein_badge">SERVICE • DINE-IN QR ORDERING</span>
           <h1 class="text-3xl sm:text-4xl font-extrabold" data-i18n="dinein_title">Scan Your Table QR & Order Instantly</h1>
           <p class="text-orange-50 text-sm sm:text-base" data-i18n="dinein_desc"></p>
         </div>
-        <button data-nav="menu" data-i18n="btn_open_menu" class="px-6 py-3.5 rounded-2xl bg-white text-orange-600 font-extrabold text-sm shadow-lg shrink-0">Open Menu →</button>
+        <button data-nav="menu" class="px-6 py-3.5 rounded-2xl bg-white text-orange-600 font-extrabold text-sm shadow-lg inline-flex items-center gap-2 shrink-0">
+          <span data-i18n="btn_open_menu">Open Menu</span><i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
       </div>
       <div>
         <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -315,18 +355,20 @@
 
     <!-- 3B. TAKEAWAY & DELIVERY -->
     <section id="view-service-takeaway" class="view-section hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
-      <div class="bg-gradient-to-r from-emerald-600 to-teal-500 rounded-3xl p-8 text-white flex flex-col md:flex-row items-center justify-between gap-6">
+      <div class="bg-gradient-to-r from-emerald-700 to-teal-600 rounded-3xl p-8 text-white flex flex-col md:flex-row items-center justify-between gap-6">
         <div class="space-y-2 max-w-2xl">
           <span class="px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold" data-i18n="takeaway_badge">SERVICE • TAKEAWAY & DELIVERY</span>
           <h1 class="text-3xl sm:text-4xl font-extrabold" data-i18n="takeaway_title">Order Pickup or Delivery to Your Door</h1>
           <p class="text-emerald-50 text-sm sm:text-base" data-i18n="takeaway_desc"></p>
         </div>
-        <button id="startTakeawayBtn" data-i18n="btn_start_takeaway" class="px-6 py-3.5 rounded-2xl bg-white text-emerald-700 font-extrabold text-sm shadow-lg shrink-0">Start Takeaway / Delivery →</button>
+        <button id="startTakeawayBtn" class="px-6 py-3.5 rounded-2xl bg-white text-emerald-800 font-extrabold text-sm shadow-lg inline-flex items-center gap-2 shrink-0">
+          <span data-i18n="btn_start_takeaway">Start Takeaway / Delivery</span><i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
       </div>
       <div class="grid md:grid-cols-3 gap-6">
-        <div class="bg-white rounded-3xl border border-slate-200 p-6 space-y-2"><div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center font-black">1</div><h3 class="font-extrabold text-lg">Register / Sign In Once</h3><p class="text-sm text-slate-600">Create your free customer account with your phone number and Phnom Penh address or GPS pin.</p></div>
-        <div class="bg-white rounded-3xl border border-slate-200 p-6 space-y-2"><div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center font-black">2</div><h3 class="font-extrabold text-lg">Choose Pickup or Delivery</h3><p class="text-sm text-slate-600">Pick up hot at our counter or choose Delivery with a 1-tap GPS pin sent to the Cashier & Kitchen dashboard.</p></div>
-        <div class="bg-white rounded-3xl border border-slate-200 p-6 space-y-2"><div class="w-11 h-11 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center font-black">3</div><h3 class="font-extrabold text-lg">Live Order History & Tracker</h3><p class="text-sm text-slate-600">Open My Account anytime to view past and live orders from Pending → Cooking → Ready → Paid.</p></div>
+        <div class="bg-white rounded-3xl border border-slate-200 p-6 space-y-2.5"><div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="user-check" class="w-5 h-5"></i></div><h3 class="font-extrabold text-lg">Google or Mobile Phone Login</h3><p class="text-sm text-slate-600">Sign in once using Google or your mobile phone number so your address and order history stay synced.</p></div>
+        <div class="bg-white rounded-3xl border border-slate-200 p-6 space-y-2.5"><div class="w-11 h-11 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center"><i data-lucide="map-pin" class="w-5 h-5"></i></div><h3 class="font-extrabold text-lg">Pickup or GPS Delivery</h3><p class="text-sm text-slate-600">Choose Counter Pickup or Delivery with a 1-tap GPS pin sent directly to the Cashier & Kitchen dashboard.</p></div>
+        <div class="bg-white rounded-3xl border border-slate-200 p-6 space-y-2.5"><div class="w-11 h-11 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center"><i data-lucide="radar" class="w-5 h-5"></i></div><h3 class="font-extrabold text-lg">Live Order Tracking</h3><p class="text-sm text-slate-600">Track every order in real time from Pending to Cooking, Ready, and Paid inside My Account.</p></div>
       </div>
     </section>
 
@@ -338,14 +380,14 @@
           <h1 class="text-3xl font-extrabold text-slate-900" data-i18n="resv_title">Reserve Your Table Ahead</h1>
           <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-sm">
             <div class="flex items-center gap-3"><i data-lucide="clock" class="w-5 h-5 text-orange-500"></i><div id="resInfoHours">Daily 7:00 AM - 10:00 PM</div></div>
-            <div class="flex items-center gap-3"><i data-lucide="phone" class="w-5 h-5 text-orange-500"></i><div id="resInfoPhone">+855 23 888 901</div></div>
+            <div class="flex items-center gap-3"><i data-lucide="phone" class="w-5 h-5 text-orange-500"></i><div id="resInfoPhone">-</div></div>
             <div class="flex items-center gap-3"><i data-lucide="map-pin" class="w-5 h-5 text-orange-500"></i><div id="resInfoAddress" class="text-slate-600">Phnom Penh, Cambodia</div></div>
           </div>
         </div>
         <form id="reservationForm" class="lg:col-span-3 bg-white rounded-3xl border border-slate-200 shadow-lg p-6 sm:p-8 space-y-4">
           <h2 class="text-xl font-extrabold text-slate-900" data-i18n="resv_form_title">Reservation Details</h2>
           <div class="grid sm:grid-cols-2 gap-4">
-            <div><label class="block text-xs font-bold text-slate-600 mb-1">Full Name *</label><input name="customerName" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" placeholder="Sokha Chan" /></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Full Name *</label><input name="customerName" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
             <div><label class="block text-xs font-bold text-slate-600 mb-1">Phone Number *</label><input name="customerPhone" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" placeholder="+855 12 345 678" /></div>
           </div>
           <div class="grid sm:grid-cols-3 gap-4">
@@ -360,17 +402,12 @@
       </div>
     </section>
 
-    <!-- 3D. SAAS PLANS & 7-DAY FREE TRIAL -->
+    <!-- 3D. SAAS SUBSCRIPTION PLANS (Paid Immediately via Real Bakong KHQR) -->
     <section id="view-service-plans" class="view-section hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
       <div class="text-center max-w-3xl mx-auto space-y-3">
-        <span class="px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold uppercase" data-i18n="plans_badge">KAMONG MULTI-TENANT SAAS • 7-DAY PRO FREE TRIAL</span>
-        <h1 class="text-3xl sm:text-5xl font-extrabold text-slate-900" data-i18n="plans_title">Launch Your Smart Restaurant Today</h1>
+        <span class="px-3.5 py-1.5 rounded-full bg-slate-900 text-amber-300 text-xs font-extrabold uppercase" data-i18n="plans_badge">KAMONG MULTI-TENANT SAAS • BAKONG KHQR BILLING</span>
+        <h1 class="text-3xl sm:text-5xl font-extrabold text-slate-900" data-i18n="plans_title">Subscribe & Launch Your Smart Restaurant</h1>
         <p class="text-slate-600" data-i18n="plans_desc"></p>
-        <div class="pt-2">
-          <button data-choose-plan="pro" class="px-7 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-lg inline-flex items-center gap-2 transition">
-            <span>🎁</span><span data-i18n="trial_cta_btn">Start 7-Day Free Pro Trial ($0)</span>
-          </button>
-        </div>
       </div>
       <div id="saasPlansGrid" class="grid md:grid-cols-3 gap-6"></div>
       <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
@@ -378,33 +415,45 @@
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500 font-extrabold">
-              <tr><th class="px-6 py-3.5">Capability</th><th class="px-6 py-3.5 text-center">Starter ($19/mo)</th><th class="px-6 py-3.5 text-center text-orange-600">Pro ($49/mo • 7d Trial)</th><th class="px-6 py-3.5 text-center">Enterprise ($99/mo)</th></tr>
+              <tr><th class="px-6 py-3.5">Capability</th><th class="px-6 py-3.5 text-center">Starter ($19/mo)</th><th class="px-6 py-3.5 text-center text-orange-600">Pro ($49/mo)</th><th class="px-6 py-3.5 text-center">Enterprise ($99/mo)</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100 font-medium text-slate-700">
-              <tr><td class="px-6 py-3">Table & Real QR Code Limit</td><td class="px-6 py-3 text-center">Up to 10</td><td class="px-6 py-3 text-center font-bold text-orange-600">Up to 40</td><td class="px-6 py-3 text-center font-bold">Unlimited</td></tr>
+              <tr><td class="px-6 py-3">Table & Real Printable QR Limit</td><td class="px-6 py-3 text-center">Up to 10</td><td class="px-6 py-3 text-center font-bold text-orange-600">Up to 40</td><td class="px-6 py-3 text-center font-bold">Unlimited</td></tr>
               <tr><td class="px-6 py-3">Staff Accounts Limit</td><td class="px-6 py-3 text-center">Up to 3</td><td class="px-6 py-3 text-center font-bold text-orange-600">Up to 15</td><td class="px-6 py-3 text-center font-bold">Unlimited</td></tr>
-              <tr><td class="px-6 py-3">Dine-In QR + Takeaway/Delivery + KDS + ABA KHQR</td><td class="px-6 py-3 text-center text-emerald-600 font-bold">✓ Included</td><td class="px-6 py-3 text-center text-emerald-600 font-bold">✓ Included</td><td class="px-6 py-3 text-center text-emerald-600 font-bold">✓ Included</td></tr>
-              <tr><td class="px-6 py-3">Inventory Stock & Low-Stock Alerts</td><td class="px-6 py-3 text-center text-slate-400">—</td><td class="px-6 py-3 text-center text-emerald-600 font-bold">✓ Included</td><td class="px-6 py-3 text-center text-emerald-600 font-bold">✓ Included</td></tr>
-              <tr><td class="px-6 py-3">Operating Expenses & Net Profit Reports</td><td class="px-6 py-3 text-center text-slate-400">—</td><td class="px-6 py-3 text-center text-emerald-600 font-bold">✓ Included</td><td class="px-6 py-3 text-center text-emerald-600 font-bold">✓ Included</td></tr>
-              <tr><td class="px-6 py-3">Custom Branding & Priority Support</td><td class="px-6 py-3 text-center text-slate-400">—</td><td class="px-6 py-3 text-center text-slate-400">—</td><td class="px-6 py-3 text-center text-emerald-600 font-bold">✓ Included</td></tr>
+              <tr><td class="px-6 py-3">Food Photo Uploads + Editable About Page + KDS + POS</td><td class="px-6 py-3 text-center text-emerald-700 font-bold">Included</td><td class="px-6 py-3 text-center text-emerald-700 font-bold">Included</td><td class="px-6 py-3 text-center text-emerald-700 font-bold">Included</td></tr>
+              <tr><td class="px-6 py-3">Inventory Stock & Low-Stock Alerts</td><td class="px-6 py-3 text-center text-slate-400">-</td><td class="px-6 py-3 text-center text-emerald-700 font-bold">Included</td><td class="px-6 py-3 text-center text-emerald-700 font-bold">Included</td></tr>
+              <tr><td class="px-6 py-3">Operating Expenses & Net Profit Reports</td><td class="px-6 py-3 text-center text-slate-400">-</td><td class="px-6 py-3 text-center text-emerald-700 font-bold">Included</td><td class="px-6 py-3 text-center text-emerald-700 font-bold">Included</td></tr>
+              <tr><td class="px-6 py-3">Custom Branding & Priority Support</td><td class="px-6 py-3 text-center text-slate-400">-</td><td class="px-6 py-3 text-center text-slate-400">-</td><td class="px-6 py-3 text-center text-emerald-700 font-bold">Included</td></tr>
             </tbody>
           </table>
         </div>
       </div>
     </section>
 
-    <!-- 4. ABOUT -->
-    <section id="view-about" class="view-section hidden max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
+    <!-- 4. DYNAMIC EDITABLE ABOUT PAGE (Managed by Subscribed Owners) -->
+    <section id="view-about" class="view-section hidden max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
       <div class="grid lg:grid-cols-2 gap-10 items-center">
         <div class="space-y-4">
           <span class="px-3 py-1 rounded-full bg-orange-100 text-orange-700 text-xs font-extrabold uppercase" data-i18n="about_badge">OUR STORY</span>
-          <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900"><span data-i18n="about_prefix">About</span> <span id="aboutRestaurantName">Kamong Bistro</span></h1>
-          <p id="aboutRestaurantDesc" class="text-slate-600 leading-relaxed"></p>
-          <p class="text-slate-600 leading-relaxed">Powered by <strong>Kamong (កម្ម៉ង់)</strong> — built by Mut Soriya & Chit Ta (Class WEP A 2027) using PostgreSQL ACID transactions, direct ABA/ACLEDA KHQR payments, and bilingual EN/ខ្មែរ UX.</p>
+          <h1 id="aboutHeadline" class="text-3xl sm:text-4xl font-extrabold text-slate-900">About Kamong</h1>
+          <p id="aboutStoryBody" class="text-slate-600 leading-relaxed whitespace-pre-line"></p>
+          <div id="aboutMissionBox" class="hidden rounded-2xl bg-orange-50 border border-orange-200 p-4 space-y-1">
+            <div class="text-xs font-extrabold uppercase text-orange-700" data-i18n="about_mission_label">Our Mission</div>
+            <p id="aboutMissionBody" class="text-sm font-semibold text-slate-800"></p>
+          </div>
         </div>
-        <div class="rounded-3xl overflow-hidden shadow-xl border-4 border-white">
-          <img src="https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1000&q=80" alt="Restaurant atmosphere" class="w-full h-80 object-cover" />
+        <div class="rounded-3xl overflow-hidden shadow-xl border-4 border-white bg-slate-100">
+          <img id="aboutHeroImg" src="https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1000&q=80" alt="Restaurant atmosphere" class="w-full h-80 object-cover" />
         </div>
+      </div>
+
+      <!-- Dynamic Owner Highlights -->
+      <div id="aboutHighlightsGrid" class="grid md:grid-cols-3 gap-6"></div>
+
+      <!-- Dynamic Owner Uploaded Photo Gallery -->
+      <div id="aboutGallerySection" class="hidden space-y-4">
+        <h2 class="text-2xl font-extrabold text-slate-900" data-i18n="about_gallery_label">Inside Our Restaurant</h2>
+        <div id="aboutGalleryGrid" class="grid sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
       </div>
     </section>
 
@@ -413,11 +462,11 @@
       <div class="grid lg:grid-cols-5 gap-8">
         <div class="lg:col-span-2 space-y-5">
           <span class="px-3 py-1 rounded-full bg-orange-100 text-orange-700 text-xs font-extrabold uppercase" data-i18n="contact_badge">GET IN TOUCH</span>
-          <h1 class="text-3xl font-extrabold text-slate-900"><span data-i18n="contact_prefix">Contact</span> <span id="contactRestName">Kamong Bistro</span></h1>
+          <h1 class="text-3xl font-extrabold text-slate-900"><span data-i18n="contact_prefix">Contact</span> <span id="contactRestName">Kamong</span></h1>
           <div class="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 text-sm">
             <div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center shrink-0"><i data-lucide="map-pin" class="w-4 h-4"></i></div><div id="contactAddress" class="text-slate-600">Phnom Penh, Cambodia</div></div>
-            <div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0"><i data-lucide="phone" class="w-4 h-4"></i></div><div id="contactPhone" class="text-slate-600">+855 23 888 901</div></div>
-            <div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0"><i data-lucide="mail" class="w-4 h-4"></i></div><div id="contactEmail" class="text-slate-600">mut.soreyagaming@gmail.com</div></div>
+            <div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0"><i data-lucide="phone" class="w-4 h-4"></i></div><div id="contactPhone" class="text-slate-600">-</div></div>
+            <div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0"><i data-lucide="mail" class="w-4 h-4"></i></div><div id="contactEmail" class="text-slate-600">-</div></div>
             <div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0"><i data-lucide="clock" class="w-4 h-4"></i></div><div id="contactHours" class="text-slate-600">Daily 7:00 AM - 10:00 PM</div></div>
           </div>
         </div>
@@ -450,55 +499,61 @@
 
   <footer class="bg-slate-950 text-slate-400 border-t border-slate-800">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-      <div class="flex items-center gap-2 text-white font-extrabold text-sm"><span class="text-orange-500">Kamong កម្ម៉ង់</span><span class="text-slate-500 font-normal">• Bilingual Multi-Tenant Restaurant SaaS</span></div>
+      <div class="flex items-center gap-2 text-white font-extrabold text-sm"><span class="text-orange-500">Kamong កម្ម៉ង់</span><span class="text-slate-500 font-normal">Multi-Tenant Restaurant Operating System</span></div>
       <div class="flex flex-wrap gap-4 font-semibold">
         <button data-nav="home" data-i18n="nav_home" class="hover:text-white">Home</button>
         <button data-nav="menu" data-i18n="nav_menu" class="hover:text-white">Menu</button>
-        <button data-nav="service-plans" data-i18n="srv_plans_title" class="hover:text-orange-400">7-Day Trial</button>
+        <button data-nav="service-plans" data-i18n="srv_plans_title" class="hover:text-orange-400">Pricing</button>
         <button data-nav="about" data-i18n="nav_about" class="hover:text-white">About</button>
         <button data-nav="contact" data-i18n="nav_contact" class="hover:text-white">Contact</button>
-        <a href="/dashboard.html" data-i18n="nav_staff" class="text-amber-400 hover:text-amber-300">Staff Dashboard</a>
+        <a href="/dashboard.html" data-i18n="nav_staff" class="text-amber-400 hover:text-amber-300">Staff Portal</a>
       </div>
     </div>
   </footer>
 
-  <!-- CART DRAWER -->
+  <!-- CART SLIDE-OVER DRAWER -->
   <div id="cartDrawerBackdrop" class="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm hidden flex justify-end">
     <div class="w-full max-w-md bg-white h-full flex flex-col shadow-2xl">
       <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-        <div><h2 class="text-lg font-extrabold text-slate-900" data-i18n="cart_title">Your Order Cart</h2><p id="cartContextLabel" class="text-xs font-semibold text-orange-600">Dine-In • Table T01</p></div>
+        <div><h2 class="text-lg font-extrabold text-slate-900" data-i18n="cart_title">Your Order Cart</h2><p id="cartContextLabel" class="text-xs font-semibold text-orange-600">Dine-In</p></div>
         <button id="closeCartBtn" class="p-2 rounded-xl hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
       <div id="cartItemsList" class="flex-1 overflow-y-auto p-5 space-y-3"></div>
-      <div class="p-5 border-t border-slate-100 bg-slate-50 space-y-3 max-h-[55vh] overflow-y-auto">
+      <div class="p-5 border-t border-slate-100 bg-slate-50 space-y-3 max-h-[56vh] overflow-y-auto">
         <div id="cartDineInFields" class="grid grid-cols-2 gap-2">
           <input id="cartDineInName" type="text" placeholder="Your Name (optional)" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
           <input id="cartDineInPhone" type="text" placeholder="Phone (optional)" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
         </div>
         <div id="cartTakeawaySection" class="hidden space-y-2.5">
           <div id="cartTakeawayLoginPrompt" class="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-center space-y-2">
-            <div class="text-xs font-extrabold text-amber-900" data-i18n="login_required_takeaway">Sign in or register required for Takeaway & Delivery</div>
-            <button type="button" id="cartOpenCustomerAuthBtn" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">👤 <span data-i18n="btn_customer_signin">Sign In / Register</span></button>
+            <div class="text-xs font-extrabold text-amber-900" data-i18n="login_required_takeaway">Sign in with Google or Mobile Phone to place Takeaway & Delivery orders</div>
+            <button type="button" id="cartOpenCustomerAuthBtn" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5">
+              <i data-lucide="log-in" class="w-4 h-4"></i><span data-i18n="btn_customer_signin">Sign In / Register</span>
+            </button>
           </div>
           <div id="cartTakeawayFields" class="hidden space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-xs font-extrabold text-slate-800" data-i18n="loc_section_title">Customer Info & Delivery Location</span>
               <div class="inline-flex rounded-lg bg-white border border-slate-200 p-0.5 text-[11px] font-extrabold">
-                <button type="button" id="cartPickupToggle" class="px-2 py-0.5 rounded bg-emerald-600 text-white">🛍️ Pickup</button>
-                <button type="button" id="cartDeliveryToggle" class="px-2 py-0.5 rounded text-slate-600">🛵 Delivery</button>
+                <button type="button" id="cartPickupToggle" class="px-2 py-0.5 rounded bg-emerald-600 text-white">Pickup</button>
+                <button type="button" id="cartDeliveryToggle" class="px-2 py-0.5 rounded text-slate-600">Delivery</button>
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <input id="cartCustName" type="text" data-i18n-placeholder="loc_name" placeholder="Full Name *" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold" />
-              <input id="cartCustPhone" type="text" data-i18n-placeholder="loc_phone" placeholder="Phone Number *" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold" />
+              <input id="cartCustPhone" type="text" data-i18n-placeholder="loc_phone" placeholder="Mobile Phone *" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold" />
             </div>
             <div id="cartDeliveryLocationBox" class="space-y-2">
               <input id="cartCustAddress" type="text" data-i18n-placeholder="loc_address" placeholder="Street / House Number *" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
               <input id="cartCustSangkat" type="text" data-i18n-placeholder="loc_sangkat" placeholder="Sangkat / District (e.g. Tuek Thla, Sen Sok)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
               <input id="cartCustNotes" type="text" data-i18n-placeholder="loc_notes" placeholder="Delivery / Landmark Notes" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
               <div class="flex items-center justify-between gap-2">
-                <button type="button" id="cartUseGpsBtn" class="flex-1 py-2 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-xs font-extrabold inline-flex items-center justify-center gap-1.5">📍 <span data-i18n="loc_gps_btn">Use My Current GPS Location</span></button>
-                <a id="cartGpsMapLink" href="#" target="_blank" class="hidden px-2.5 py-2 rounded-xl bg-emerald-100 text-emerald-800 text-[11px] font-extrabold shrink-0">Map ↗</a>
+                <button type="button" id="cartUseGpsBtn" class="flex-1 py-2 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-xs font-extrabold inline-flex items-center justify-center gap-1.5">
+                  <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i><span data-i18n="loc_gps_btn">Use My Current GPS Location</span>
+                </button>
+                <a id="cartGpsMapLink" href="#" target="_blank" class="hidden px-2.5 py-2 rounded-xl bg-emerald-100 text-emerald-800 text-[11px] font-extrabold shrink-0 inline-flex items-center gap-1">
+                  <span>Map</span><i data-lucide="external-link" class="w-3 h-3"></i>
+                </a>
               </div>
             </div>
           </div>
@@ -509,30 +564,89 @@
     </div>
   </div>
 
-  <!-- CUSTOMER AUTH MODAL -->
+  <!-- CUSTOMER AUTH MODAL (Google Sign-In + Mobile Phone + Password + Optional SMS OTP) -->
   <div id="customerAuthModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl space-y-4 my-8">
       <div class="flex items-center justify-between">
-        <div><span class="text-[11px] font-black uppercase text-emerald-600">Takeaway & Delivery Account</span><h2 class="text-xl font-extrabold text-slate-900" id="custAuthModalTitle">Customer Sign In</h2></div>
+        <div>
+          <span class="text-[11px] font-black uppercase text-emerald-600">Customer Account</span>
+          <h2 class="text-xl font-extrabold text-slate-900" id="custAuthModalTitle">Sign In to Order</h2>
+        </div>
         <button id="closeCustAuthBtn" class="p-2 rounded-xl hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
-      <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl text-xs font-extrabold">
-        <button type="button" id="custTabLogin" class="py-2 rounded-lg bg-white text-slate-900 shadow-sm">Sign In</button>
-        <button type="button" id="custTabRegister" class="py-2 rounded-lg text-slate-500">Register New Account</button>
+
+      <!-- Google Identity Services Button Container -->
+      <div id="googleSignInWrapper" class="space-y-2">
+        <div id="googleSignInBtnSlot" class="flex justify-center"></div>
+        <div id="googleNotConfiguredNote" class="hidden rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-500 flex items-center gap-2">
+          <i data-lucide="info" class="w-4 h-4 text-slate-400 shrink-0"></i>
+          <span>Google Sign-In activates automatically once <code class="font-mono font-bold">GOOGLE_CLIENT_ID</code> is set in <code class="font-mono">.env</code> on a domain or localhost.</span>
+        </div>
       </div>
+
+      <div class="relative flex items-center justify-center">
+        <div class="border-t border-slate-200 w-full"></div>
+        <span class="bg-white px-3 text-[11px] font-bold text-slate-400 uppercase shrink-0">Mobile Phone or Email</span>
+        <div class="border-t border-slate-200 w-full"></div>
+      </div>
+
+      <!-- Auth Tabs -->
+      <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl text-xs font-extrabold">
+        <button type="button" id="custTabLogin" class="py-2 rounded-lg bg-white text-slate-900 shadow-sm">Phone / Email</button>
+        <button type="button" id="custTabOtp" class="py-2 rounded-lg text-slate-500">SMS OTP</button>
+        <button type="button" id="custTabRegister" class="py-2 rounded-lg text-slate-500">Register</button>
+      </div>
+
+      <!-- Tab 1: Mobile Phone OR Email + Password Login -->
       <form id="custLoginForm" class="space-y-3">
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">Email *</label><input name="email" type="email" required value="customer@kamong.app" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">Password *</label><input name="password" type="password" required value="Pass1234!" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-        <button type="submit" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm">Sign In</button>
-        <div class="text-[11px] text-center text-slate-500 bg-slate-50 p-2 rounded-xl">Demo Customer: <span class="font-mono font-bold">customer@kamong.app</span> / <span class="font-mono font-bold">Pass1234!</span></div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Mobile Phone Number or Email *</label>
+          <input name="identifier" required placeholder="012 345 678 or you@email.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-emerald-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Password *</label>
+          <input name="password" type="password" required placeholder="Enter password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-emerald-500 focus:outline-none" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2">
+          <i data-lucide="log-in" class="w-4 h-4"></i><span>Sign In</span>
+        </button>
       </form>
+
+      <!-- Tab 2: Mobile Phone SMS OTP (Twilio-Powered) -->
+      <div id="custOtpBox" class="hidden space-y-3">
+        <div id="otpNotConfiguredBanner" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">
+          Twilio SMS credentials are not configured on this server yet. Use <strong>Phone / Email</strong> or <strong>Register</strong> with your mobile number instead.
+        </div>
+        <form id="custOtpRequestForm" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Cambodian Mobile Phone *</label>
+            <input name="phone" id="otpPhoneInput" required placeholder="012 345 678 or +85512345678" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <button type="submit" class="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2">
+            <i data-lucide="smartphone" class="w-4 h-4"></i><span>Send 6-Digit SMS Code</span>
+          </button>
+        </form>
+        <form id="custOtpVerifyForm" class="hidden space-y-3 border-t border-slate-100 pt-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Full Name (for new accounts)</label>
+            <input name="name" placeholder="Your full name" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">6-Digit SMS Code *</label>
+            <input name="code" required maxlength="6" placeholder="123456" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono tracking-widest text-center font-bold" />
+          </div>
+          <button type="submit" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm">Verify & Sign In</button>
+        </form>
+      </div>
+
+      <!-- Tab 3: Register with Mobile Phone + Location -->
       <form id="custRegisterForm" class="hidden space-y-3">
         <div class="grid grid-cols-2 gap-2.5">
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Full Name *</label><input name="name" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" placeholder="Sokha Chan" /></div>
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Phone *</label><input name="phone" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" placeholder="+855 12 ..." /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Full Name *</label><input name="name" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Mobile Phone *</label><input name="phone" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" placeholder="012 345 678" /></div>
         </div>
         <div class="grid grid-cols-2 gap-2.5">
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Email *</label><input name="email" type="email" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" placeholder="you@email.com" /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Email (optional)</label><input name="email" type="email" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" placeholder="you@email.com" /></div>
           <div><label class="block text-xs font-bold text-slate-600 mb-1">Password *</label><input name="password" type="password" minlength="6" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" placeholder="Min 6 chars" /></div>
         </div>
         <div><label class="block text-xs font-bold text-slate-600 mb-1">Street / House Address *</label><input name="address" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" placeholder="House #18, Street 2004" /></div>
@@ -540,7 +654,9 @@
           <div><label class="block text-xs font-bold text-slate-600 mb-1">Sangkat / District</label><input name="sangkat" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" placeholder="Tuek Thla, Sen Sok" /></div>
           <div><label class="block text-xs font-bold text-slate-600 mb-1">Landmark Notes</label><input name="locationNotes" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" placeholder="Near gate..." /></div>
         </div>
-        <button type="button" id="regUseGpsBtn" class="w-full py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs font-extrabold">📍 Attach My Current GPS Location (Optional)</button>
+        <button type="button" id="regUseGpsBtn" class="w-full py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs font-extrabold inline-flex items-center justify-center gap-1.5">
+          <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i><span>Attach Current GPS Location (Optional)</span>
+        </button>
         <input type="hidden" name="latitude" id="regLatInput" /><input type="hidden" name="longitude" id="regLngInput" />
         <button type="submit" class="w-full py-3 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-sm">Create Customer Account</button>
       </form>
@@ -562,62 +678,88 @@
   <div id="trackerModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-5">
       <div class="flex items-center justify-between"><h2 class="text-xl font-extrabold text-slate-900" data-i18n="quick_track_order">Track Order</h2><button id="closeTrackerBtn" class="p-2 rounded-xl hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
-      <div class="flex gap-2"><input id="trackerOrderInput" type="text" placeholder="Enter Order # (e.g. KMG-20261204-001)" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono" /><button id="trackerSearchBtn" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">Track</button></div>
-      <div id="trackerResultBox" class="bg-slate-50 rounded-2xl p-5 border border-slate-200 text-sm text-slate-600">Enter an order number to see live preparation progress from the kitchen.</div>
+      <div class="flex gap-2"><input id="trackerOrderInput" type="text" placeholder="Enter Order # (e.g. KMG-...)" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono" /><button id="trackerSearchBtn" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">Track</button></div>
+      <div id="trackerResultBox" class="bg-slate-50 rounded-2xl p-5 border border-slate-200 text-sm text-slate-600">Enter an order number to view live kitchen preparation progress.</div>
     </div>
   </div>
 
-  <!-- ONBOARDING MODAL (7-Day Free Pro Trial + Direct ABA KHQR) -->
+  <!-- RESTAURANT REGISTRATION & REAL BAKONG KHQR PAYMENT MODAL (Plan Stays Pending Until Paid & Verified) -->
   <div id="onboardingModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5 my-8">
       <div class="flex items-center justify-between">
-        <div><span class="text-xs font-extrabold text-orange-600 uppercase">Kamong SaaS Onboarding</span><h2 class="text-xl font-extrabold text-slate-900" id="onboardModalTitle">Launch Your Restaurant</h2></div>
+        <div>
+          <span class="text-xs font-extrabold text-orange-600 uppercase">Kamong Restaurant Onboarding</span>
+          <h2 class="text-xl font-extrabold text-slate-900" id="onboardModalTitle">Register & Subscribe</h2>
+        </div>
         <button id="closeOnboardingBtn" class="p-2 rounded-xl hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
+
+      <!-- Step 1: Register Restaurant + Owner -->
       <form id="onboardStep1Form" class="space-y-3">
-        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-xs font-bold text-emerald-900">🎁 <span id="onboardSelectedPlanLabel">Pro Plan — 7-Day Free Trial available ($0 today)!</span></div>
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">Restaurant Name *</label><input name="restaurantName" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" placeholder="e.g., Angkor Spice Kitchen" /></div>
+        <div class="bg-slate-100 border border-slate-200 rounded-2xl p-3 text-xs font-bold text-slate-800 flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-4 h-4 text-orange-600 shrink-0"></i>
+          <span id="onboardSelectedPlanLabel">Selected Plan</span>
+        </div>
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">Restaurant Name *</label><input name="restaurantName" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" placeholder="Your restaurant name" /></div>
         <div class="grid sm:grid-cols-2 gap-3">
           <div><label class="block text-xs font-bold text-slate-600 mb-1">Owner Full Name *</label><input name="ownerName" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Phone</label><input name="phone" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" placeholder="+855 12 ..." /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Phone *</label><input name="phone" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" placeholder="+855 12 ..." /></div>
         </div>
         <div class="grid sm:grid-cols-2 gap-3">
           <div><label class="block text-xs font-bold text-slate-600 mb-1">Owner Login Email *</label><input name="email" type="email" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Password *</label><input name="password" type="password" minlength="6" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Password *</label><input name="password" type="password" minlength="6" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" placeholder="Min 6 chars" /></div>
         </div>
         <div><label class="block text-xs font-bold text-slate-600 mb-1">Address</label><input name="address" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" placeholder="Phnom Penh, Cambodia" /></div>
-        <button type="submit" class="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm">Continue to Activation (7-Day Free Trial or Pay) →</button>
+        <button type="submit" class="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2">
+          <span>Continue to Bakong KHQR Payment</span><i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
       </form>
+
+      <!-- Step 2: Real Bakong KHQR Payment (Pending until verified by Bakong API or Admin Receipt Approval) -->
       <div id="onboardStep2Box" class="hidden space-y-4">
-        <div class="rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 p-4 text-white space-y-2.5 shadow-md">
-          <div class="flex items-center justify-between"><span class="text-xs font-black uppercase tracking-wider text-emerald-100">Recommended for New Restaurants</span><span class="px-2 py-0.5 rounded-full bg-white text-emerald-700 text-[10px] font-black">$0 TODAY</span></div>
-          <div class="font-extrabold text-base">Try Pro Subscription Free for 7 Days</div>
-          <div class="text-xs text-emerald-50">Unlock 40 tables, 15 staff, real QR codes, Inventory Alerts & Profit Reports immediately with no payment needed.</div>
-          <button type="button" id="startFreeTrialBtn" class="w-full py-3 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 font-extrabold text-sm transition shadow">🚀 Activate 7-Day Free Pro Trial Now</button>
-        </div>
-        <div class="relative flex items-center justify-center"><div class="border-t border-slate-200 w-full"></div><span class="bg-white px-3 text-[11px] font-bold text-slate-400 uppercase shrink-0">Or Subscribe Immediately</span><div class="border-t border-slate-200 w-full"></div></div>
-        <div class="grid grid-cols-2 gap-3">
-          <button type="button" data-pay-method="khqr" class="onboard-pay-btn p-3 rounded-2xl border-2 border-orange-500 bg-orange-50 text-left"><div class="font-extrabold text-sm text-slate-900">ABA / Bakong KHQR</div><div class="text-xs text-slate-500">Real Scannable QR</div></button>
-          <button type="button" data-pay-method="card" class="onboard-pay-btn p-3 rounded-2xl border-2 border-slate-200 bg-white text-left"><div class="font-extrabold text-sm text-slate-900">Visa / Mastercard</div><div class="text-xs text-slate-500">Instant Card Demo</div></button>
-        </div>
-        <div id="khqrPreviewCard" class="rounded-3xl border border-slate-200 overflow-hidden text-center shadow-sm">
+        <div class="rounded-3xl border border-slate-200 overflow-hidden text-center shadow-sm">
           <div class="khqr-red text-white py-2.5 px-4 flex items-center justify-between">
-            <span class="font-black text-sm tracking-widest">KHQR</span>
+            <span class="font-black text-sm tracking-widest">KHQR • BAKONG</span>
             <div class="inline-flex rounded-lg bg-black/20 p-0.5 text-[11px] font-extrabold">
-              <button type="button" data-onboard-curr="USD" class="onboard-curr-btn px-2 py-0.5 rounded bg-white text-rose-600">USD</button>
-              <button type="button" data-onboard-curr="KHR" class="onboard-curr-btn px-2 py-0.5 rounded text-white">KHR</button>
+              <button type="button" data-onboard-curr="KHR" class="onboard-curr-btn px-2 py-0.5 rounded bg-white text-rose-600">KHR</button>
+              <button type="button" data-onboard-curr="USD" class="onboard-curr-btn px-2 py-0.5 rounded text-white">USD</button>
             </div>
           </div>
           <div class="p-4 bg-white space-y-2">
-            <div class="text-xs font-bold text-slate-500" id="onboardMerchantLabel">MUT SORIYA</div>
-            <div class="text-2xl font-black text-slate-900" id="checkoutAmountDisplay">$49.00</div>
-            <div id="onboardKhqrImgWrap" class="w-44 h-44 mx-auto rounded-2xl border border-slate-200 p-2 bg-white flex items-center justify-center"><span class="text-xs text-slate-400 font-bold">Generating ABA KHQR...</span></div>
-            <div class="text-[11px] font-mono text-slate-500" id="onboardBakongIdLabel"></div>
-            <button type="button" id="copyOnboardKhqrBtn" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700">Copy KHQR String</button>
+            <div class="text-xs font-bold text-slate-500" id="onboardMerchantLabel">Soriya Mut (Phnom Penh)</div>
+            <div class="text-2xl font-black text-slate-900" id="checkoutAmountDisplay">-</div>
+            <div id="onboardKhqrImgWrap" class="w-48 h-48 mx-auto rounded-2xl border border-slate-200 p-2 bg-white flex items-center justify-center">
+              <span class="text-xs text-slate-400 font-bold">Generating Bakong KHQR...</span>
+            </div>
+            <div class="text-[11px] font-mono text-slate-600" id="onboardBakongIdLabel"></div>
+            <div id="onboardVerifyStatus" class="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              Status: Pending Payment — Plan activates automatically once verified.
+            </div>
           </div>
         </div>
-        <div id="cardPreviewBox" class="hidden rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">Click confirm below to activate your subscription immediately via simulated Card checkout.</div>
-        <button id="confirmSubscriptionPayBtn" class="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm">Confirm Payment & Activate Subscription</button>
+
+        <!-- Bakong Open API Manual Re-Check Button -->
+        <button type="button" id="checkBakongNowBtn" class="hidden w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs inline-flex items-center justify-center gap-2">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i><span>I Paid — Verify with Bakong Now</span>
+        </button>
+
+        <!-- Payment Receipt Slip Upload (Fallback when Bakong Open API token is not set) -->
+        <form id="onboardReceiptForm" class="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
+          <div class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+            <i data-lucide="upload" class="w-4 h-4 text-orange-600"></i>
+            <span>Upload Bakong Transfer Receipt Slip</span>
+          </div>
+          <p class="text-[11px] text-slate-500">After scanning the KHQR with Bakong / ABA / ACLEDA, upload your transfer screenshot so the platform administrator can verify and activate your subscription.</p>
+          <input type="file" name="receipt" accept="image/jpeg,image/png,image/webp" required class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-900 file:text-white file:font-bold" />
+          <input type="text" name="paymentNotes" placeholder="Optional note (e.g. sender name / transfer time)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs transition">
+            Submit Receipt for Verification
+          </button>
+        </form>
+
+        <a href="/dashboard.html" class="block text-center text-xs font-bold text-slate-500 hover:text-slate-900">
+          Go to Owner Dashboard to check payment status
+        </a>
       </div>
     </div>
   </div>

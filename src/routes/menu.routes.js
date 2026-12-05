@@ -102,27 +102,31 @@ router.post("/", authenticate, requireActiveSubscription, authorize("owner"), as
 // PATCH /api/v1/menu/:id — Owner updates menu item or toggles availability
 router.patch("/:id", authenticate, requireActiveSubscription, authorize("owner"), async (req, res, next) => {
   try {
-    const { name, category, description, imageUrl, price, unitCost, isAvailable } = req.body || {};
+    const { name, nameKm, category, description, descriptionKm, imageUrl, price, unitCost, isAvailable } = req.body || {};
     if (category && !VALID_CATEGORIES.includes(String(category).toLowerCase())) {
-      return fail(res, 400, "VALIDATION_ERROR", `Invalid category`);
+      return fail(res, 400, "VALIDATION_ERROR", "Invalid category");
     }
 
     const { rows } = await pool.query(
       `UPDATE menu_items
        SET name = COALESCE($1, name),
-           category = COALESCE($2, category),
-           description = COALESCE($3, description),
-           image_url = COALESCE($4, image_url),
-           price = COALESCE($5, price),
-           unit_cost = COALESCE($6, unit_cost),
-           is_available = COALESCE($7, is_available),
+           name_km = COALESCE($2, name_km),
+           category = COALESCE($3, category),
+           description = COALESCE($4, description),
+           description_km = COALESCE($5, description_km),
+           image_url = COALESCE($6, image_url),
+           price = COALESCE($7, price),
+           unit_cost = COALESCE($8, unit_cost),
+           is_available = COALESCE($9, is_available),
            updated_at = NOW()
-       WHERE id = $8 AND restaurant_id = $9
+       WHERE id = $10 AND restaurant_id = $11
        RETURNING *`,
       [
         name !== undefined ? String(name).trim() : null,
+        nameKm !== undefined ? String(nameKm).trim() : null,
         category !== undefined ? String(category).toLowerCase() : null,
         description !== undefined ? String(description).trim() : null,
+        descriptionKm !== undefined ? String(descriptionKm).trim() : null,
         imageUrl !== undefined ? String(imageUrl).trim() : null,
         price !== undefined ? toMoney(price) : null,
         unitCost !== undefined ? toMoney(unitCost) : null,

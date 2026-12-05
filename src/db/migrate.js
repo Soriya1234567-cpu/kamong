@@ -4,59 +4,58 @@ require("dotenv").config();
 async function migrate() {
   const client = await pool.connect();
   try {
-    console.log("🔄 Running Kamong v3 PostgreSQL migration...");
+    console.log("Running Kamong v4 PostgreSQL migration...");
     await client.query(`
       ALTER TABLE restaurants
-        ADD COLUMN IF NOT EXISTS bakong_account_id VARCHAR(120) DEFAULT 'abaakhppxxx@abaa',
-        ADD COLUMN IF NOT EXISTS khqr_tag VARCHAR(4) DEFAULT '29',
-        ADD COLUMN IF NOT EXISTS khqr_bank_account VARCHAR(50),
-        ADD COLUMN IF NOT EXISTS khqr_acquiring_bank VARCHAR(60),
-        ADD COLUMN IF NOT EXISTS khqr_merchant_name VARCHAR(60),
-        ADD COLUMN IF NOT EXISTS khqr_merchant_city VARCHAR(40) DEFAULT 'Phnom Penh',
-        ADD COLUMN IF NOT EXISTS khqr_currency VARCHAR(10) DEFAULT 'USD',
-        ADD COLUMN IF NOT EXISTS khr_exchange_rate INT DEFAULT 4100,
-        ADD COLUMN IF NOT EXISTS has_used_trial BOOLEAN NOT NULL DEFAULT FALSE;
+        ADD COLUMN IF NOT EXISTS about_title VARCHAR(180),
+        ADD COLUMN IF NOT EXISTS about_title_km VARCHAR(200),
+        ADD COLUMN IF NOT EXISTS about_story TEXT,
+        ADD COLUMN IF NOT EXISTS about_story_km TEXT,
+        ADD COLUMN IF NOT EXISTS about_mission TEXT,
+        ADD COLUMN IF NOT EXISTS about_mission_km TEXT,
+        ADD COLUMN IF NOT EXISTS about_hero_image TEXT,
+        ADD COLUMN IF NOT EXISTS about_highlights JSONB NOT NULL DEFAULT '[]'::jsonb,
+        ADD COLUMN IF NOT EXISTS about_gallery JSONB NOT NULL DEFAULT '[]'::jsonb;
     `);
     await client.query(`
-      ALTER TABLE menu_items
-        ADD COLUMN IF NOT EXISTS name_km VARCHAR(180),
-        ADD COLUMN IF NOT EXISTS description_km TEXT;
+      ALTER TABLE subscriptions
+        ADD COLUMN IF NOT EXISTS currency VARCHAR(10) NOT NULL DEFAULT 'KHR',
+        ADD COLUMN IF NOT EXISTS billing_months INT NOT NULL DEFAULT 1,
+        ADD COLUMN IF NOT EXISTS amount_khr BIGINT NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS khqr_md5 VARCHAR(64),
+        ADD COLUMN IF NOT EXISTS khqr_payload TEXT,
+        ADD COLUMN IF NOT EXISTS receipt_url TEXT,
+        ADD COLUMN IF NOT EXISTS payment_notes TEXT,
+        ADD COLUMN IF NOT EXISTS verified_by VARCHAR(60),
+        ADD COLUMN IF NOT EXISTS bakong_tx_hash VARCHAR(120),
+        ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
     `);
     await client.query(`
-      CREATE TABLE IF NOT EXISTS customers (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        name VARCHAR(120) NOT NULL,
-        email VARCHAR(160) NOT NULL UNIQUE,
-        phone VARCHAR(40) NOT NULL,
-        password_hash TEXT NOT NULL,
-        address TEXT DEFAULT '',
-        sangkat VARCHAR(120) DEFAULT '',
-        location_notes TEXT DEFAULT '',
-        latitude NUMERIC(10, 7),
-        longitude NUMERIC(10, 7),
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      );
-    `);
-    await client.query(`
-      ALTER TABLE orders
-        ADD COLUMN IF NOT EXISTS fulfillment_type VARCHAR(20) NOT NULL DEFAULT 'dine_in',
-        ADD COLUMN IF NOT EXISTS customer_id UUID REFERENCES customers(id) ON DELETE SET NULL,
-        ADD COLUMN IF NOT EXISTS delivery_address TEXT,
-        ADD COLUMN IF NOT EXISTS delivery_sangkat VARCHAR(120),
-        ADD COLUMN IF NOT EXISTS delivery_notes TEXT,
-        ADD COLUMN IF NOT EXISTS delivery_lat NUMERIC(10, 7),
-        ADD COLUMN IF NOT EXISTS delivery_lng NUMERIC(10, 7);
-    `);
-    await client.query(`
+      ALTER TABLE subscriptions ALTER COLUMN starts_at DROP NOT NULL;
+      ALTER TABLE subscriptions ALTER COLUMN ends_at DROP NOT NULL;
       ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS subscriptions_status_check;
       ALTER TABLE subscriptions ADD CONSTRAINT subscriptions_status_check
-        CHECK (status IN ('pending', 'trial', 'active', 'expired', 'cancelled'));
-      ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS subscriptions_payment_method_check;
-      ALTER TABLE subscriptions ADD CONSTRAINT subscriptions_payment_method_check
-        CHECK (payment_method IN ('khqr', 'card', 'bank_transfer', 'trial'));
+        CHECK (status IN ('pending', 'active', 'rejected', 'expired', 'cancelled'));
     `);
-    console.log("✅ Kamong v3 migration completed safely!");
+    await client.query(`
+      ALTER TABLE customers ALTER COLUMN email DROP NOT NULL;
+      ALTER TABLE customers ALTER COLUMN phone DROP NOT NULL;
+      ALTER TABLE customers ALTER COLUMN password_hash DROP NOT NULL;
+      ALTER TABLE customers ADD COLUMN IF NOT EXISTS google_id VARCHAR(120) UNIQUE;
+      ALTER TABLE customers ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_phone_uniq ON customers(phone) WHERE phone IS NOT NULL;
+    `);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS customer_otps (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        phone VARCHAR(40) NOT NULL,
+        code_hash TEXT NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL,
+        attempts INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    console.log("Kamong v4 migration completed safely.");
   } finally {
     client.release();
     await pool.end();
@@ -64,6 +63,6 @@ async function migrate() {
 }
 
 migrate().catch((err) => {
-  console.error("❌ Migration failed:", err);
+  console.error("Migration failed:", err);
   process.exit(1);
 });

@@ -3,43 +3,24 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { pool, withTransaction } = require("../config/db");
 const { ok, fail, slugify } = require("../utils/response");
-const { JWT_SECRET, authenticate, getActiveSubscription } = require("../middleware/auth");
+const { JWT_SECRET, authenticate, getActiveSubscription, getLatestPendingSubscription } = require("../middleware/auth");
 
 const router = express.Router();
 
 function signUserToken(user) {
   return jwt.sign(
-    {
-      id: user.id,
-      role: user.role,
-      restaurantId: user.restaurant_id || null
-    },
+    { id: user.id, role: user.role, restaurantId: user.restaurant_id || null },
     JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
   );
 }
 
 // POST /api/v1/auth/register-restaurant
-// Creates a new tenant restaurant + owner account (no active subscription yet — must subscribe before full use)
 router.post("/register-restaurant", async (req, res, next) => {
   try {
-    const {
-      restaurantName,
-      ownerName,
-      email,
-      password,
-      phone,
-      address,
-      tagline
-    } = req.body || {};
-
+    const { restaurantName, ownerName, email, password, phone, address, tagline } = req.body || {};
     if (!restaurantName || !ownerName || !email || !password) {
-      return fail(
-        res,
-        400,
-        "VALIDATION_ERROR",
-        "restaurantName, ownerName, email, and password are required"
-      );
+      return fail(res, 400, "VALIDATION_ERROR", "restaurantName, ownerName, email, and password are required");
     }
     if (String(password).length < 6) {
       return fail(res, 400, "VALIDATION_ERROR", "Password must be at least 6 characters");
@@ -49,8 +30,7 @@ router.post("/register-restaurant", async (req, res, next) => {
     const baseSlug = slugify(restaurantName);
 
     const result = await withTransaction(async (client) => {
-      // Check unique email
-      const dupEmail = await client.query(`SELECT id FROM users WHERE email = $1`, [normalizedEmail]);
+      const dupEmail = await client.query(`SELECT id FROM users WHERE LOWER(email) = $1`, [normalizedEmail]);
       if (dupEmail.rows.length > 0) {
         const err = new Error("An account with this email already exists");
         err.statusCode = 409;
@@ -58,7 +38,6 @@ router.post("/register-restaurant", async (req, res, next) => {
         throw err;
       }
 
-      // Generate unique slug
       let slug = baseSlug;
       let counter = 1;
       while (true) {
@@ -67,20 +46,34 @@ router.post("/register-restaurant", async (req, res, next) => {
         slug = `${baseSlug}-${counter++}`;
       }
 
+      const defaultHighlights = [
+        { icon: "flame", title: "Freshly Prepared", titleKm: "ចម្អិនស្រស់ៗថ្មីៗ", desc: "Every dish is cooked to order with daily market ingredients.", descKm: "មុខម្ហូបនីមួយៗត្រូវបានចម្អិនភ្លាមៗជាមួយគ្រឿងផ្សំស្រស់ៗប្រចាំថ្ងៃ។" },
+        { icon: "qr-code", title: "Smart QR Ordering", titleKm: "កម្ម៉ង់រហ័សតាម QR", desc: "Scan your table QR to browse, customize, and track live kitchen updates.", descKm: "ស្កេន QR នៅលើតុដើម្បីមើលម៉ឺនុយ និងតាមដានស្ថានភាពចម្អិនផ្ទាល់។" },
+        { icon: "shield-check", title: "Warm Hospitality", titleKm: "សេវាកម្មរួសរាយរាក់ទាក់", desc: "Dedicated service for dine-in guests, takeaway pickup, and delivery.", descKm: "សេវាកម្មយកចិត្តទុកដាក់សម្រាប់ភ្ញៀវញ៉ាំនៅហាង ខ្ចប់ និងដឹកជញ្ជូន។" }
+      ];
+
       const restRes = await client.query(
-        `INSERT INTO restaurants (name, slug, tagline, description, phone, email, address, bakong_account_id, khqr_merchant_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        `INSERT INTO restaurants (
+           name, slug, tagline, description, phone, email, address,
+           bakong_account_id, khqr_merchant_name,
+           about_title, about_story, about_mission, about_highlights
+         )
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
          RETURNING *`,
         [
           restaurantName.trim(),
           slug,
-          (tagline || "Fresh flavors, smart QR ordering").trim(),
-          `Welcome to ${restaurantName.trim()} — powered by Kamong.`,
-          (phone || "+855 12 000 000").trim(),
+          (tagline || "Fresh flavors and smart QR dining").trim(),
+          `Welcome to ${restaurantName.trim()}.`,
+          (phone || "").trim(),
           normalizedEmail,
           (address || "Phnom Penh, Cambodia").trim(),
-          `${slug.replace(/-/g, "_")}@aba`,
-          restaurantName.trim().slice(0, 25)
+          `${slug.replace(/-/g, "_")}@bkrt`,
+          restaurantName.trim().slice(0, 25),
+          `Our Story at ${restaurantName.trim()}`,
+          `Welcome to ${restaurantName.trim()}. Customize this story anytime from your Owner Dashboard under About Page.`,
+          "To serve memorable meals with modern, seamless hospitality.",
+          JSON.stringify(defaultHighlights)
         ]
       );
       const restaurant = restRes.rows[0];
@@ -94,7 +87,7 @@ router.post("/register-restaurant", async (req, res, next) => {
       );
       const user = userRes.rows[0];
 
-      // Seed 2 starter tables so restaurant is ready once subscribed
+      // Seed 2 starter tables so once paid they can test immediately
       await client.query(
         `INSERT INTO tables (restaurant_id, table_number, seats, status)
          VALUES ($1, 'T01', 4, 'available'), ($1, 'T02', 4, 'available')`,
@@ -105,27 +98,16 @@ router.post("/register-restaurant", async (req, res, next) => {
     });
 
     const token = signUserToken(result.user);
-
     return ok(
       res,
       {
         token,
-        user: {
-          id: result.user.id,
-          name: result.user.name,
-          email: result.user.email,
-          role: result.user.role,
-          restaurantId: result.user.restaurant_id
-        },
-        restaurant: {
-          id: result.restaurant.id,
-          name: result.restaurant.name,
-          slug: result.restaurant.slug
-        },
+        user: { id: result.user.id, name: result.user.name, email: result.user.email, role: result.user.role, restaurantId: result.user.restaurant_id },
+        restaurant: { id: result.restaurant.id, name: result.restaurant.name, slug: result.restaurant.slug },
         subscription: null,
         requiresSubscription: true
       },
-      "Restaurant account created. Please choose a subscription package to activate your system.",
+      "Restaurant registered. Complete Bakong KHQR payment to activate your subscription.",
       201
     );
   } catch (err) {
@@ -138,9 +120,7 @@ router.post("/register-restaurant", async (req, res, next) => {
 router.post("/login", async (req, res, next) => {
   try {
     const { email, password } = req.body || {};
-    if (!email || !password) {
-      return fail(res, 400, "VALIDATION_ERROR", "Email and password are required");
-    }
+    if (!email || !password) return fail(res, 400, "VALIDATION_ERROR", "Email and password are required");
 
     const { rows } = await pool.query(
       `SELECT u.id, u.restaurant_id, u.name, u.email, u.password_hash, u.role, u.is_active,
@@ -150,48 +130,30 @@ router.post("/login", async (req, res, next) => {
        WHERE LOWER(u.email) = LOWER($1)`,
       [String(email).trim()]
     );
-
     const user = rows[0];
-    if (!user || !user.is_active) {
-      return fail(res, 401, "UNAUTHORIZED", "Invalid email or password");
-    }
+    if (!user || !user.is_active) return fail(res, 401, "UNAUTHORIZED", "Invalid email or password");
 
     const valid = await bcrypt.compare(String(password), user.password_hash);
-    if (!valid) {
-      return fail(res, 401, "UNAUTHORIZED", "Invalid email or password");
-    }
-
+    if (!valid) return fail(res, 401, "UNAUTHORIZED", "Invalid email or password");
     if (user.restaurant_id && user.restaurant_active === false) {
-      return fail(res, 403, "RESTAURANT_SUSPENDED", "This restaurant account is suspended");
+      return fail(res, 403, "RESTAURANT_SUSPENDED", "This restaurant account is currently suspended");
     }
 
     const token = signUserToken(user);
-    const subscription = user.restaurant_id
-      ? await getActiveSubscription(user.restaurant_id)
-      : null;
+    const subscription = user.restaurant_id ? await getActiveSubscription(user.restaurant_id) : null;
+    const pendingSubscription = user.restaurant_id && !subscription ? await getLatestPendingSubscription(user.restaurant_id) : null;
 
     return ok(
       res,
       {
         token,
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          restaurantId: user.restaurant_id
-        },
-        restaurant: user.restaurant_id
-          ? {
-              id: user.restaurant_id,
-              name: user.restaurant_name,
-              slug: user.restaurant_slug
-            }
-          : null,
+        user: { id: user.id, name: user.name, email: user.email, role: user.role, restaurantId: user.restaurant_id },
+        restaurant: user.restaurant_id ? { id: user.restaurant_id, name: user.restaurant_name, slug: user.restaurant_slug } : null,
         subscription,
+        pendingSubscription,
         requiresSubscription: user.role !== "super_admin" && !subscription
       },
-      "Login successful"
+      "Signed in successfully"
     );
   } catch (err) {
     return next(err);
@@ -203,15 +165,24 @@ router.get("/me", authenticate, async (req, res, next) => {
   try {
     let restaurant = null;
     let subscription = null;
+    let pendingSubscription = null;
 
     if (req.user.restaurantId) {
       const rRes = await pool.query(
-        `SELECT id, name, slug, tagline, description, phone, email, address, opening_hours, primary_color, bakong_account_id, khqr_tag, khqr_bank_account, khqr_acquiring_bank, khqr_merchant_name, khqr_merchant_city, khqr_currency, khr_exchange_rate, has_used_trial, is_active
+        `SELECT id, name, slug, tagline, description, phone, email, address, opening_hours, primary_color,
+                bakong_account_id, khqr_tag, khqr_bank_account, khqr_acquiring_bank,
+                khqr_merchant_name, khqr_merchant_city, khqr_currency, khr_exchange_rate,
+                about_title, about_title_km, about_story, about_story_km,
+                about_mission, about_mission_km, about_hero_image, about_highlights, about_gallery,
+                is_active
          FROM restaurants WHERE id = $1`,
         [req.user.restaurantId]
       );
       restaurant = rRes.rows[0] || null;
       subscription = await getActiveSubscription(req.user.restaurantId);
+      if (!subscription) {
+        pendingSubscription = await getLatestPendingSubscription(req.user.restaurantId);
+      }
     }
 
     return ok(res, {
@@ -222,6 +193,8 @@ router.get("/me", authenticate, async (req, res, next) => {
       restaurantId: req.user.restaurantId,
       restaurant,
       subscription,
+      pendingSubscription,
+      bakongApiEnabled: Boolean(String(process.env.BAKONG_API_TOKEN || "").trim()),
       requiresSubscription: req.user.role !== "super_admin" && !subscription
     });
   } catch (err) {

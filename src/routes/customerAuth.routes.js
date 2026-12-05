@@ -1,6 +1,7 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const { pool } = require("../config/db");
 const { ok, fail, toMoney } = require("../utils/response");
 const { JWT_SECRET, authenticateCustomer } = require("../middleware/auth");
@@ -8,85 +9,426 @@ const { JWT_SECRET, authenticateCustomer } = require("../middleware/auth");
 const router = express.Router();
 
 function signCustomerToken(c) {
-  return jwt.sign({ id: c.id, type: "customer" }, JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || "30d" });
+  return jwt.sign({ id: c.id, type: "customer" }, JWT_SECRET, {
+    expiresIn: process.env.JWT_EXPIRES_IN || "30d"
+  });
+}
+
+/**
+ * Normalize Cambodian and international mobile phone numbers to E.164 (+855...) format.
+ * Examples: "012 345 678" -> "+85512345678", "+855 12-345-678" -> "+85512345678"
+ */
+function normalizePhone(raw) {
+  if (!raw) return "";
+  let cleaned = String(raw).replace(/[\s().-]+/g, "").trim();
+  if (!cleaned) return "";
+  if (cleaned.startsWith("00")) cleaned = "+" + cleaned.slice(2);
+  if (cleaned.startsWith("0") && cleaned.length >= 8 && cleaned.length <= 10) {
+    cleaned = "+855" + cleaned.slice(1);
+  } else if (/^855[0-9]{7,9}$/.test(cleaned)) {
+    cleaned = "+" + cleaned;
+  } else if (/^[1-9][0-9]{7,14}$/.test(cleaned)) {
+    cleaned = "+" + cleaned;
+  }
+  return cleaned;
+}
+
+function isTwilioEnabled() {
+  return Boolean(
+    process.env.TWILIO_ACCOUNT_SID &&
+      process.env.TWILIO_AUTH_TOKEN &&
+      process.env.TWILIO_PHONE_NUMBER
+  );
+}
+
+async function sendTwilioSms(toPhone, bodyText) {
+  const sid = process.env.TWILIO_ACCOUNT_SID;
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  const from = process.env.TWILIO_PHONE_NUMBER;
+  const auth = Buffer.from(`${sid}:${token}`).toString("base64");
+
+  const params = new URLSearchParams();
+  params.append("To", toPhone);
+  params.append("From", from);
+  params.append("Body", bodyText);
+
+  const resp = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${auth}`,
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: params.toString()
+  });
+
+  if (!resp.ok) {
+    const errBody = await resp.json().catch(() => ({}));
+    throw new Error(errBody.message || "Failed to send SMS verification code via Twilio");
+  }
 }
 
 function formatCustomer(c) {
   return {
-    id: c.id, name: c.name, email: c.email, phone: c.phone,
-    address: c.address || "", sangkat: c.sangkat || "", locationNotes: c.location_notes || "",
+    id: c.id,
+    name: c.name,
+    email: c.email || "",
+    phone: c.phone || "",
+    avatarUrl: c.avatar_url || "",
+    hasGoogle: Boolean(c.google_id),
+    address: c.address || "",
+    sangkat: c.sangkat || "",
+    locationNotes: c.location_notes || "",
     latitude: c.latitude !== null && c.latitude !== undefined ? Number(c.latitude) : null,
     longitude: c.longitude !== null && c.longitude !== undefined ? Number(c.longitude) : null
   };
 }
 
+// GET /api/v1/customer-auth/config — Tells frontend whether Google Sign-In & SMS OTP are configured
+router.get("/config", (_req, res) => {
+  const googleClientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
+  return ok(res, {
+    googleClientId,
+    googleEnabled: Boolean(googleClientId),
+    smsOtpEnabled: isTwilioEnabled()
+  });
+});
+
+// POST /api/v1/customer-auth/register — Register with Mobile Phone (required) + optional Email + Password + Location
 router.post("/register", async (req, res, next) => {
   try {
-    const { name, email, phone, password, address = "", sangkat = "", locationNotes = "", latitude = null, longitude = null } = req.body || {};
-    if (!name || !email || !phone || !password) return fail(res, 400, "VALIDATION_ERROR", "Name, email, phone, and password are required");
-    if (String(password).length < 6) return fail(res, 400, "VALIDATION_ERROR", "Password must be at least 6 characters");
-    const normEmail = String(email).trim().toLowerCase();
-    const dup = await pool.query(`SELECT id FROM customers WHERE LOWER(email) = $1`, [normEmail]);
-    if (dup.rows.length > 0) return fail(res, 409, "CONFLICT", "A customer account with this email already exists");
+    const {
+      name,
+      phone,
+      email = "",
+      password,
+      address = "",
+      sangkat = "",
+      locationNotes = "",
+      latitude = null,
+      longitude = null
+    } = req.body || {};
+
+    const normPhone = normalizePhone(phone);
+    const normEmail = email ? String(email).trim().toLowerCase() : null;
+
+    if (!name || !normPhone || !password) {
+      return fail(res, 400, "VALIDATION_ERROR", "Full name, mobile phone number, and password are required");
+    }
+    if (String(password).length < 6) {
+      return fail(res, 400, "VALIDATION_ERROR", "Password must be at least 6 characters");
+    }
+
+    const dupPhone = await pool.query(`SELECT id FROM customers WHERE phone = $1`, [normPhone]);
+    if (dupPhone.rows.length > 0) {
+      return fail(res, 409, "CONFLICT", "An account with this mobile phone number already exists");
+    }
+    if (normEmail) {
+      const dupEmail = await pool.query(`SELECT id FROM customers WHERE LOWER(email) = $1`, [normEmail]);
+      if (dupEmail.rows.length > 0) {
+        return fail(res, 409, "CONFLICT", "An account with this email address already exists");
+      }
+    }
+
     const hash = await bcrypt.hash(String(password), 10);
     const lat = latitude !== null && latitude !== "" ? Number(latitude) : null;
     const lng = longitude !== null && longitude !== "" ? Number(longitude) : null;
+
     const { rows } = await pool.query(
       `INSERT INTO customers (name, email, phone, password_hash, address, sangkat, location_notes, latitude, longitude)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-      [String(name).trim(), normEmail, String(phone).trim(), hash, String(address).trim(), String(sangkat).trim(), String(locationNotes).trim(), Number.isFinite(lat) ? lat : null, Number.isFinite(lng) ? lng : null]
+      [
+        String(name).trim(),
+        normEmail,
+        normPhone,
+        hash,
+        String(address).trim(),
+        String(sangkat).trim(),
+        String(locationNotes).trim(),
+        Number.isFinite(lat) ? lat : null,
+        Number.isFinite(lng) ? lng : null
+      ]
     );
-    return ok(res, { token: signCustomerToken(rows[0]), customer: formatCustomer(rows[0]) }, "Customer account created!", 201);
-  } catch (err) { return next(err); }
+
+    const customer = rows[0];
+    return ok(res, { token: signCustomerToken(customer), customer: formatCustomer(customer) }, "Customer account created", 201);
+  } catch (err) {
+    return next(err);
+  }
 });
 
+// POST /api/v1/customer-auth/login — Sign in with Mobile Phone OR Email + Password
 router.post("/login", async (req, res, next) => {
   try {
-    const { email, password } = req.body || {};
-    if (!email || !password) return fail(res, 400, "VALIDATION_ERROR", "Email and password are required");
-    const { rows } = await pool.query(`SELECT * FROM customers WHERE LOWER(email) = LOWER($1)`, [String(email).trim()]);
-    const customer = rows[0];
-    if (!customer || !(await bcrypt.compare(String(password), customer.password_hash))) return fail(res, 401, "UNAUTHORIZED", "Invalid email or password");
+    const identifier = String(req.body?.identifier || req.body?.phone || req.body?.email || "").trim();
+    const password = String(req.body?.password || "");
+
+    if (!identifier || !password) {
+      return fail(res, 400, "VALIDATION_ERROR", "Mobile phone (or email) and password are required");
+    }
+
+    const isEmail = identifier.includes("@");
+    let customer = null;
+    if (isEmail) {
+      const { rows } = await pool.query(`SELECT * FROM customers WHERE LOWER(email) = LOWER($1)`, [identifier]);
+      customer = rows[0];
+    } else {
+      const normPhone = normalizePhone(identifier);
+      const { rows } = await pool.query(`SELECT * FROM customers WHERE phone = $1 OR phone = $2`, [normPhone, identifier]);
+      customer = rows[0];
+    }
+
+    if (!customer || !customer.password_hash) {
+      return fail(res, 401, "UNAUTHORIZED", "Invalid credentials. If you signed up with Google, please use Continue with Google.");
+    }
+
+    const valid = await bcrypt.compare(password, customer.password_hash);
+    if (!valid) {
+      return fail(res, 401, "UNAUTHORIZED", "Invalid phone/email or password");
+    }
+
     return ok(res, { token: signCustomerToken(customer), customer: formatCustomer(customer) }, "Signed in successfully");
-  } catch (err) { return next(err); }
+  } catch (err) {
+    return next(err);
+  }
 });
 
+// POST /api/v1/customer-auth/google — Real Google Identity Services ID Token verification
+router.post("/google", async (req, res, next) => {
+  try {
+    const googleClientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
+    if (!googleClientId) {
+      return fail(res, 503, "GOOGLE_NOT_CONFIGURED", "Google Sign-In is not configured on this server (missing GOOGLE_CLIENT_ID).");
+    }
+    const { credential } = req.body || {};
+    if (!credential) {
+      return fail(res, 400, "VALIDATION_ERROR", "Google ID token credential is required");
+    }
+
+    const verifyResp = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+    const payload = await verifyResp.json().catch(() => null);
+    if (!verifyResp.ok || !payload || !payload.sub || !payload.email) {
+      return fail(res, 401, "INVALID_GOOGLE_TOKEN", "Google authentication failed. Please try again.");
+    }
+    if (payload.aud !== googleClientId) {
+      return fail(res, 401, "INVALID_GOOGLE_TOKEN", "Google token audience mismatch.");
+    }
+    if (String(payload.email_verified) !== "true") {
+      return fail(res, 401, "UNVERIFIED_EMAIL", "Please verify your Google email address first.");
+    }
+
+    const googleId = String(payload.sub);
+    const email = String(payload.email).toLowerCase();
+    const name = String(payload.name || email.split("@")[0]).trim();
+    const avatarUrl = String(payload.picture || "");
+
+    // Find existing customer by google_id or email
+    let { rows } = await pool.query(
+      `SELECT * FROM customers WHERE google_id = $1 OR LOWER(email) = $2 LIMIT 1`,
+      [googleId, email]
+    );
+    let customer = rows[0];
+
+    if (customer) {
+      const upd = await pool.query(
+        `UPDATE customers
+         SET google_id = COALESCE(google_id, $1),
+             avatar_url = CASE WHEN $2 <> '' THEN $2 ELSE avatar_url END,
+             updated_at = NOW()
+         WHERE id = $3 RETURNING *`,
+        [googleId, avatarUrl, customer.id]
+      );
+      customer = upd.rows[0];
+    } else {
+      const ins = await pool.query(
+        `INSERT INTO customers (name, email, google_id, avatar_url)
+         VALUES ($1, $2, $3, $4) RETURNING *`,
+        [name, email, googleId, avatarUrl]
+      );
+      customer = ins.rows[0];
+    }
+
+    return ok(
+      res,
+      { token: signCustomerToken(customer), customer: formatCustomer(customer) },
+      "Signed in with Google"
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/v1/customer-auth/otp/request — Sends 6-digit SMS OTP via Twilio
+router.post("/otp/request", async (req, res, next) => {
+  try {
+    if (!isTwilioEnabled()) {
+      return fail(
+        res,
+        503,
+        "SMS_NOT_CONFIGURED",
+        "SMS OTP is not configured on this server yet. Please sign in with Mobile Phone + Password or Google."
+      );
+    }
+
+    const normPhone = normalizePhone(req.body?.phone);
+    if (!normPhone || normPhone.length < 10) {
+      return fail(res, 400, "VALIDATION_ERROR", "Please enter a valid mobile phone number (e.g. 012 345 678)");
+    }
+
+    const code = String(crypto.randomInt(100000, 999999));
+    const codeHash = await bcrypt.hash(code, 10);
+
+    await pool.query(`DELETE FROM customer_otps WHERE phone = $1`, [normPhone]);
+    await pool.query(
+      `INSERT INTO customer_otps (phone, code_hash, expires_at)
+       VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`,
+      [normPhone, codeHash]
+    );
+
+    await sendTwilioSms(normPhone, `Your Kamong verification code is: ${code}. Valid for 5 minutes.`);
+    return ok(res, { phone: normPhone, expiresInSec: 300 }, "Verification code sent via SMS");
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/v1/customer-auth/otp/verify — Verifies 6-digit SMS OTP and signs in / creates customer
+router.post("/otp/verify", async (req, res, next) => {
+  try {
+    const normPhone = normalizePhone(req.body?.phone);
+    const code = String(req.body?.code || "").trim();
+    const name = String(req.body?.name || "").trim();
+
+    if (!normPhone || !code) {
+      return fail(res, 400, "VALIDATION_ERROR", "Mobile phone and 6-digit code are required");
+    }
+
+    const otpRes = await pool.query(
+      `SELECT * FROM customer_otps WHERE phone = $1 AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1`,
+      [normPhone]
+    );
+    const otpRow = otpRes.rows[0];
+    if (!otpRow || otpRow.attempts >= 5) {
+      return fail(res, 401, "INVALID_OTP", "Verification code expired or too many attempts. Request a new code.");
+    }
+
+    const match = await bcrypt.compare(code, otpRow.code_hash);
+    if (!match) {
+      await pool.query(`UPDATE customer_otps SET attempts = attempts + 1 WHERE id = $1`, [otpRow.id]);
+      return fail(res, 401, "INVALID_OTP", "Incorrect verification code");
+    }
+
+    await pool.query(`DELETE FROM customer_otps WHERE phone = $1`, [normPhone]);
+
+    let custRes = await pool.query(`SELECT * FROM customers WHERE phone = $1`, [normPhone]);
+    let customer = custRes.rows[0];
+    if (!customer) {
+      const ins = await pool.query(
+        `INSERT INTO customers (name, phone) VALUES ($1, $2) RETURNING *`,
+        [name || `Guest ${normPhone.slice(-4)}`, normPhone]
+      );
+      customer = ins.rows[0];
+    }
+
+    return ok(
+      res,
+      { token: signCustomerToken(customer), customer: formatCustomer(customer) },
+      "Mobile phone verified"
+    );
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// GET /api/v1/customer-auth/me
 router.get("/me", authenticateCustomer, (req, res) => ok(res, formatCustomer(req.customer)));
 
+// PATCH /api/v1/customer-auth/profile
 router.patch("/profile", authenticateCustomer, async (req, res, next) => {
   try {
     const { name, phone, address, sangkat, locationNotes, latitude, longitude } = req.body || {};
+    const normPhone = phone ? normalizePhone(phone) : null;
     const lat = latitude !== undefined && latitude !== "" && latitude !== null ? Number(latitude) : null;
     const lng = longitude !== undefined && longitude !== "" && longitude !== null ? Number(longitude) : null;
+
     const { rows } = await pool.query(
-      `UPDATE customers SET name = COALESCE($1, name), phone = COALESCE($2, phone), address = COALESCE($3, address),
-       sangkat = COALESCE($4, sangkat), location_notes = COALESCE($5, location_notes), latitude = COALESCE($6, latitude),
-       longitude = COALESCE($7, longitude), updated_at = NOW() WHERE id = $8 RETURNING *`,
-      [name ? String(name).trim() : null, phone ? String(phone).trim() : null, address !== undefined ? String(address).trim() : null, sangkat !== undefined ? String(sangkat).trim() : null, locationNotes !== undefined ? String(locationNotes).trim() : null, Number.isFinite(lat) ? lat : null, Number.isFinite(lng) ? lng : null, req.customer.id]
+      `UPDATE customers
+       SET name = COALESCE($1, name),
+           phone = COALESCE($2, phone),
+           address = COALESCE($3, address),
+           sangkat = COALESCE($4, sangkat),
+           location_notes = COALESCE($5, location_notes),
+           latitude = COALESCE($6, latitude),
+           longitude = COALESCE($7, longitude),
+           updated_at = NOW()
+       WHERE id = $8 RETURNING *`,
+      [
+        name ? String(name).trim() : null,
+        normPhone,
+        address !== undefined ? String(address).trim() : null,
+        sangkat !== undefined ? String(sangkat).trim() : null,
+        locationNotes !== undefined ? String(locationNotes).trim() : null,
+        Number.isFinite(lat) ? lat : null,
+        Number.isFinite(lng) ? lng : null,
+        req.customer.id
+      ]
     );
-    return ok(res, formatCustomer(rows[0]), "Profile & location updated");
-  } catch (err) { return next(err); }
+    return ok(res, formatCustomer(rows[0]), "Profile and location updated");
+  } catch (err) {
+    if (err.code === "23505") return fail(res, 409, "CONFLICT", "That phone number is already used by another account");
+    return next(err);
+  }
 });
 
+// GET /api/v1/customer-auth/orders
 router.get("/orders", authenticateCustomer, async (req, res, next) => {
   try {
-    const { rows } = await pool.query(`SELECT o.*, r.name AS restaurant_name, r.slug AS restaurant_slug FROM orders o JOIN restaurants r ON r.id = o.restaurant_id WHERE o.customer_id = $1 ORDER BY o.created_at DESC LIMIT 50`, [req.customer.id]);
+    const { rows } = await pool.query(
+      `SELECT o.*, r.name AS restaurant_name, r.slug AS restaurant_slug
+       FROM orders o
+       JOIN restaurants r ON r.id = o.restaurant_id
+       WHERE o.customer_id = $1
+       ORDER BY o.created_at DESC LIMIT 50`,
+      [req.customer.id]
+    );
+
     const ids = rows.map((r) => r.id);
     const itemsByOrder = {};
     if (ids.length > 0) {
       const itRes = await pool.query(`SELECT * FROM order_items WHERE order_id = ANY($1::uuid[]) ORDER BY id ASC`, [ids]);
       for (const it of itRes.rows) {
         if (!itemsByOrder[it.order_id]) itemsByOrder[it.order_id] = [];
-        itemsByOrder[it.order_id].push({ name: it.name_snapshot, quantity: it.quantity, unitPrice: toMoney(it.unit_price_snapshot), lineTotal: toMoney(it.line_total), notes: it.notes || "" });
+        itemsByOrder[it.order_id].push({
+          name: it.name_snapshot,
+          quantity: it.quantity,
+          unitPrice: toMoney(it.unit_price_snapshot),
+          lineTotal: toMoney(it.line_total),
+          notes: it.notes || ""
+        });
       }
     }
-    return ok(res, rows.map((o) => ({
-      id: o.id, orderNumber: o.order_number, restaurantName: o.restaurant_name, restaurantSlug: o.restaurant_slug,
-      orderType: o.order_type, fulfillmentType: o.fulfillment_type || "pickup", status: o.status, totalAmount: toMoney(o.total_amount),
-      customerPhone: o.customer_phone || "", deliveryAddress: o.delivery_address || "", deliverySangkat: o.delivery_sangkat || "",
-      deliveryNotes: o.delivery_notes || "", createdAt: o.created_at, items: itemsByOrder[o.id] || []
-    })));
-  } catch (err) { return next(err); }
+
+    return ok(
+      res,
+      rows.map((o) => ({
+        id: o.id,
+        orderNumber: o.order_number,
+        restaurantName: o.restaurant_name,
+        restaurantSlug: o.restaurant_slug,
+        orderType: o.order_type,
+        fulfillmentType: o.fulfillment_type || "pickup",
+        status: o.status,
+        totalAmount: toMoney(o.total_amount),
+        customerPhone: o.customer_phone || "",
+        deliveryAddress: o.delivery_address || "",
+        deliverySangkat: o.delivery_sangkat || "",
+        deliveryNotes: o.delivery_notes || "",
+        createdAt: o.created_at,
+        items: itemsByOrder[o.id] || []
+      }))
+    );
+  } catch (err) {
+    return next(err);
+  }
 });
 
 module.exports = router;
