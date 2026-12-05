@@ -1,16 +1,10 @@
-# Kamong (កម្ម៉ង់) v6.1 — ABA Auto-Match + 14-Day Launch Promo Codes
+# Kamong (កម្ម៉ង់) v6.2 — Post-Payment Onboarding & Bulk Excel Import
 
-## Built-In 14-Day Promo Codes (First Month Only)
-All four promo codes are stored in PostgreSQL (`promo_codes`), expire automatically after **14 days**, apply once per restaurant on their first subscription month, and can be extended or managed from **Super Admin → Promo Codes**:
+## What's New in v6.2
+1. **Post-Payment Welcome Banner & 5-Step Launch Checklist:** Immediately after subscription payment or a 100% promo activation (`BEYOURLOVE`), restaurant owners see a welcome card with their `/r/:slug` website link and a 5-step setup checklist (`Restaurant Profile & KHQR`, `Menu Items`, `Tables & QR Cards`, `About Page`, `Staff Accounts`).
+2. **Download Example Excel + Bulk Import (`.xlsx` & `.csv`):** Available on **Menu & Food Photos**, **Tables & QR Codes**, **Inventory & Alerts**, and **Operating Expenses**. Each downloadable `.xlsx` template includes formatted headers, Khmer UTF-8 support, and pre-filled sample rows. Defaults to **Update Existing + Add New** (with optional **Skip Duplicates Only**) and imports valid rows while reporting any row errors clearly.
 
-| Code | Discount (1st Month) | Starter ($19) | Pro ($49) | Enterprise ($99) |
-| :--- | :--- | :--- | :--- | :--- |
-| `KAMONG` | 99% off | $0.19 | $0.49 | $0.99 |
-| `SORIYA` | 99.99% off ($0.01 / 100 KHR min) | $0.01 | $0.01 | $0.01 |
-| `CHITTA` | 99.99% off ($0.01 / 100 KHR min) | $0.01 | $0.01 | $0.01 |
-| `BEYOURLOVE` | 100% Free (Instant Activation) | $0.00 (Free) | $0.00 (Free) | $0.00 (Free) |
-
-## Zero-Data-Loss Upgrade on AWS EC2
+## Deploy on AWS EC2
 ```bash
 cd ~/kamong
 git pull origin main

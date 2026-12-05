@@ -127,6 +127,37 @@
         </div>
       </header>
 
+      <!-- Post-Payment Welcome & Activation Banner (Shown right after payment/promo activation) -->
+      <div id="postPaymentWelcomeBanner" class="hidden mx-6 mt-5 bg-gradient-to-r from-slate-900 via-slate-900 to-orange-950 text-white rounded-3xl p-6 shadow-xl border border-orange-500/30">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div class="space-y-2 max-w-2xl">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-black uppercase" data-i18n="welcome_badge">SUBSCRIPTION ACTIVE</span>
+              <span id="welcomePlanBadge" class="px-3 py-1 rounded-full bg-white/10 text-amber-300 text-xs font-extrabold"></span>
+            </div>
+            <h2 class="text-2xl font-extrabold text-white" data-i18n="welcome_title">Your Restaurant Is Live on Kamong</h2>
+            <p class="text-xs sm:text-sm text-slate-300" data-i18n="welcome_subtitle"></p>
+            <div id="welcomeStorefrontUrl" class="text-xs font-mono text-amber-300 pt-0.5"></div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button type="button" id="welcomeStartSetupBtn" class="px-4 py-3 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-lg transition">
+              <i data-lucide="list-checks" class="w-4 h-4"></i>
+              <span data-i18n="welcome_start_setup">Start 5-Step Setup Checklist</span>
+            </button>
+            <a id="welcomeOpenStoreBtn" href="/" target="_blank" class="px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-2 transition">
+              <span data-i18n="dash_my_website">Open My Website</span>
+              <i data-lucide="external-link" class="w-4 h-4"></i>
+            </a>
+            <button type="button" id="welcomeDismissBtn" class="px-3.5 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-bold transition">
+              <span data-i18n="welcome_go_analytics">Go to Dashboard</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hidden File Input for Excel (.xlsx / .csv) Bulk Import -->
+      <input type="file" id="excelImportFileInput" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" class="hidden" />
+
       <!-- Active Restaurant Live Website Share Bar -->
       <div id="liveWebsiteBanner" class="hidden mx-6 mt-5 bg-white border border-emerald-200 rounded-2xl px-5 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">

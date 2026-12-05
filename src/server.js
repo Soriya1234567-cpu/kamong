@@ -18,6 +18,7 @@ const financeRoutes = require("./routes/finance.routes");
 const operationsRoutes = require("./routes/operations.routes");
 const qrRoutes = require("./routes/qr.routes");
 const uploadsRoutes = require("./routes/uploads.routes");
+const importRoutes = require("./routes/import.routes");
 const { startTelegramPolling } = require("./services/telegramAutoMatch");
 
 const app = express();
@@ -58,6 +59,7 @@ app.use("/api/v1", financeRoutes);
 app.use("/api/v1", operationsRoutes);
 app.use("/api/v1/qr", qrRoutes);
 app.use("/api/v1/uploads", uploadsRoutes);
+app.use("/api/v1/import", importRoutes);
 
 // API 404 Handler
 app.use("/api", (_req, res) => fail(res, 404, "NOT_FOUND", "API endpoint not found"));
@@ -108,6 +110,6 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Kamong SaaS v6 (Auto-Match Ready) running at http://localhost:${PORT}`);
+  console.log(`Kamong SaaS v6.2 (Onboarding + Excel Import Ready) running at http://localhost:${PORT}`);
   startTelegramPolling();
 });

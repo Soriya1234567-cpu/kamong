@@ -450,6 +450,50 @@
           ? `<button data-tab-jump="owner-inventory" class="px-3.5 py-1.5 rounded-xl bg-rose-100 text-rose-700 text-xs font-extrabold inline-flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4"></i><span>${lowStock} Low-Stock Alert(s)</span></button>`
           : `<span class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-4 h-4"></i><span>Inventory Healthy</span></span>`}
       </div>
+      ${(() => {
+        const menuCount = (items.data || []).length;
+        const tableCount = (tables.data || []).length;
+        const staffCount = (staffList.data || []).length;
+        const rObj = state.user?.restaurant || {};
+        const hasAboutCustom = Boolean((rObj.about_story && rObj.about_story.length > 40) || rObj.about_hero_image);
+        const hasProfileSet = Boolean(rObj.phone && rObj.opening_hours);
+        const steps = [
+          { done: hasProfileSet, label: t("step_profile"), tab: "owner-settings", icon: "settings" },
+          { done: menuCount > 0, label: `${t("step_menu")} (${menuCount})`, tab: "owner-menu", icon: "utensils" },
+          { done: tableCount > 0, label: `${t("step_tables")} (${tableCount})`, tab: "owner-tables", icon: "qr-code" },
+          { done: hasAboutCustom, label: t("step_about"), tab: "owner-about", icon: "book-open" },
+          { done: staffCount > 1, label: `${t("step_staff")} (${staffCount})`, tab: "owner-staff", icon: "users" }
+        ];
+        const doneCount = steps.filter((s) => s.done).length;
+        if (state.checklistDismissed || doneCount >= steps.length) return "";
+        const pctDone = Math.round((doneCount / steps.length) * 100);
+        return `
+          <div class="bg-white rounded-3xl border border-orange-200 p-6 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700 text-xs font-black">${doneCount} / ${steps.length}</span>
+                  <h2 class="font-extrabold text-base text-slate-900">${escapeHtml(t("checklist_title"))}</h2>
+                </div>
+                <p class="text-xs text-slate-500 mt-1">${escapeHtml(t("checklist_sub"))}</p>
+              </div>
+              <button type="button" id="dismissChecklistBtn" class="text-xs font-bold text-slate-400 hover:text-slate-700">${escapeHtml(t("checklist_dismiss"))}</button>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+              <div class="h-full bg-gradient-to-r from-orange-500 to-emerald-500 transition-all" style="width:${pctDone}%"></div>
+            </div>
+            <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              ${steps.map((s, idx) => `
+                <div class="rounded-2xl border ${s.done ? "border-emerald-200 bg-emerald-50/50" : "border-slate-200 bg-slate-50"} p-3.5 flex flex-col justify-between gap-2.5">
+                  <div class="flex items-start gap-2">
+                    <i data-lucide="${s.done ? "check-circle-2" : s.icon}" class="w-4 h-4 ${s.done ? "text-emerald-600" : "text-orange-500"} shrink-0 mt-0.5"></i>
+                    <div class="text-xs font-extrabold ${s.done ? "text-emerald-950 line-through opacity-75" : "text-slate-900"}">${idx + 1}. ${escapeHtml(s.label)}</div>
+                  </div>
+                  <button type="button" data-jump-tab="${s.tab}" class="w-full py-1.5 rounded-xl ${s.done ? "bg-white border border-emerald-200 text-emerald-700" : "bg-slate-900 hover:bg-orange-600 text-white"} text-[11px] font-extrabold transition">${escapeHtml(t("btn_go_step"))}</button>
+                </div>`).join("")}
+            </div>
+          </div>`;
+      })()}
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_revenue"))} (${r.paidOrdersCount})</div><div class="text-3xl font-black text-emerald-600 mt-1">${money(r.totalRevenue)}</div></div>
         <div class="bg-white rounded-3xl p-5 border border-slate-200"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_expenses"))}</div><div class="text-3xl font-black text-rose-600 mt-1">${money(r.totalExpenses)}</div></div>
@@ -651,7 +695,7 @@
     el.innerHTML = `
       <form id="createMenuForm" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
         <div class="flex items-center justify-between">
-          <h2 class="font-extrabold text-base text-slate-900">Add New Food / Drink Item</h2>
+          <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-extrabold text-base text-slate-900">Add New Food / Drink Item</h2>${renderExcelToolbar("menu", "owner-menu")}</div>
           <span class="text-xs text-slate-400 font-semibold">Upload a food photo directly (JPG, PNG, WEBP up to 5MB)</span>
         </div>
         <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -876,7 +920,7 @@
       <form id="aboutBuilderForm" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-6 max-w-4xl">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
           <div>
-            <h2 class="font-extrabold text-lg text-slate-900">About Page Builder</h2>
+            <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-extrabold text-lg text-slate-900">About Page Builder</h2>${renderExcelToolbar("tables", "owner-tables")}</div>
             <p class="text-xs text-slate-500">Customize your restaurant's public About page in English and Khmer, including cover photo, highlights, and gallery.</p>
           </div>
           <a href="/r/${encodeURIComponent(r.slug || "")}#about" target="_blank" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-800 inline-flex items-center gap-1.5"><span>${escapeHtml(t("btn_preview_about"))}</span><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>
@@ -1009,7 +1053,7 @@
   // ==================== 9. INVENTORY, 10. EXPENSES, 11. RESERVATIONS, 12. STAFF ====================
   async function renderOwnerInventory(el) {
     const { items, lowStockCount } = (await request("/inventory")).data;
-    el.innerHTML = `
+    el.innerHTML = `<div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-extrabold text-slate-900">INVENTORY • Excel / CSV</span>${renderExcelToolbar("inventory", "owner-inventory")}</div>
       <form id="addInvForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
         <input name="itemName" required placeholder="Ingredient Name *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <input name="unit" required placeholder="Unit (kg, pcs)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
@@ -1026,7 +1070,7 @@
 
   async function renderOwnerExpenses(el) {
     const expenses = (await request("/expenses")).data || [], today = new Date().toISOString().slice(0, 10);
-    el.innerHTML = `
+    el.innerHTML = `<div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-extrabold text-slate-900">EXPENSES • Excel / CSV</span>${renderExcelToolbar("expenses", "owner-expenses")}</div>
       <form id="addExpenseForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
         <input name="title" required placeholder="Expense Title *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <select name="category" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"><option value="cogs">COGS</option><option value="labor">Labor</option><option value="rent">Rent</option><option value="utility">Utility</option><option value="supplies">Supplies</option><option value="waste">Waste</option></select>
