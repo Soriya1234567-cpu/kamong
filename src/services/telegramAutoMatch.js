@@ -1,5 +1,7 @@
 const fs = require("fs");
 const path = require("path");
+const https = require("https");
+const crypto = require("crypto");
 const { pool, withTransaction } = require("../config/db");
 const { toMoney } = require("../utils/response");
 
@@ -17,34 +19,173 @@ function isTelegramEnabled() {
   return Boolean(getBotConfig().token);
 }
 
-async function tgApi(method, payload = {}) {
+function escapeTg(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function tgHttpsRequest(methodPath, { method = "POST", headers = {}, bodyBuffer = null, timeoutMs = 15000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const reqHeaders = { ...headers };
+    if (bodyBuffer) {
+      reqHeaders["Content-Length"] = Buffer.byteLength(bodyBuffer);
+    }
+    const req = https.request(
+      {
+        hostname: "api.telegram.org",
+        port: 443,
+        path: methodPath,
+        method,
+        family: 4,
+        headers: reqHeaders,
+        timeout: timeoutMs
+      },
+      (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          const raw = Buffer.concat(chunks).toString("utf8");
+          try {
+            const parsed = JSON.parse(raw);
+            if (!parsed.ok) {
+              console.warn(`[Telegram API Warning] ${methodPath.split("/").pop()}: ${parsed.description || raw.slice(0, 200)}`);
+            }
+            resolve(parsed);
+          } catch {
+            resolve({ ok: false, statusCode: res.statusCode, raw: raw.slice(0, 300) });
+          }
+        });
+      }
+    );
+
+    req.on("timeout", () => {
+      req.destroy(new Error(`Telegram HTTPS timeout after ${timeoutMs}ms`));
+    });
+    req.on("error", (err) => {
+      reject(err);
+    });
+
+    if (bodyBuffer) req.write(bodyBuffer);
+    req.end();
+  });
+}
+
+async function tgApi(method, payload = {}, timeoutMs = 15000) {
   const { token } = getBotConfig();
   if (!token) return null;
-  const resp = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+  const bodyBuffer = Buffer.from(JSON.stringify(payload), "utf8");
+  return tgHttpsRequest(`/bot${token}/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
+    bodyBuffer,
+    timeoutMs
   });
-  return resp.json().catch(() => null);
+}
+
+async function tgSendPhotoBuffer({ chatId, caption, replyMarkup, fileBuffer, filename }) {
+  const { token } = getBotConfig();
+  if (!token) return null;
+  const boundary = `----KamongTG${crypto.randomBytes(8).toString("hex")}`;
+  const parts = [];
+
+  const pushField = (name, val) => {
+    parts.push(
+      Buffer.from(
+        `--${boundary}
+Content-Disposition: form-data; name="${name}"
+
+${val}
+`,
+        "utf8"
+      )
+    );
+  };
+
+  pushField("chat_id", String(chatId));
+  pushField("caption", String(caption));
+  pushField("parse_mode", "HTML");
+  if (replyMarkup) {
+    pushField("reply_markup", JSON.stringify(replyMarkup));
+  }
+
+  parts.push(
+    Buffer.from(
+      `--${boundary}
+Content-Disposition: form-data; name="photo"; filename="${filename}"
+Content-Type: application/octet-stream
+
+`,
+      "utf8"
+    )
+  );
+  parts.push(fileBuffer);
+  parts.push(Buffer.from(`
+--${boundary}--
+`, "utf8"));
+
+  const bodyBuffer = Buffer.concat(parts);
+  return tgHttpsRequest(`/bot${token}/sendPhoto`, {
+    method: "POST",
+    headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
+    bodyBuffer,
+    timeoutMs: 25000
+  });
 }
 
 async function sendAdminMessage(text, extra = {}) {
-  const { token, adminChatId } = getBotConfig();
-  if (!token || !adminChatId) return null;
+  const { token, adminChatId, channelId } = getBotConfig();
+  const targetChat = adminChatId || channelId;
+  if (!token || !targetChat) {
+    console.warn("[Telegram] Skipped sendAdminMessage: TELEGRAM_BOT_TOKEN or TELEGRAM_ADMIN_CHAT_ID is empty in .env");
+    return null;
+  }
   return tgApi("sendMessage", {
-    chat_id: adminChatId,
+    chat_id: targetChat,
     text,
     parse_mode: "HTML",
     ...extra
   });
 }
 
-/**
- * Send uploaded payment receipt slip to Admin Telegram with 1-Tap Approve & Reject buttons.
- */
+async function notifyPendingCheckoutToTelegram({ subscription, restaurant, planName }) {
+  const { token, adminChatId, channelId } = getBotConfig();
+  if (!token || (!adminChatId && !channelId)) return false;
+
+  const amountStr =
+    subscription.currency === "KHR"
+      ? `${Number(subscription.amount_khr || 0).toLocaleString()} KHR`
+      : `$${Number(subscription.amount_paid || 0).toFixed(2)} USD`;
+
+  const lines = [
+    `<b>New Kamong Subscription Payment Initiated</b>`,
+    `Restaurant: <b>${escapeTg(restaurant?.name || "Unknown")}</b>`,
+    `Plan: <b>${escapeTg(planName)} (${subscription.billing_months || 1} mo)</b>`,
+    `Exact KHQR Amount: <b>${escapeTg(amountStr)}</b>`,
+    subscription.promo_code ? `Promo: <code>${escapeTg(subscription.promo_code)}</code> (${subscription.discount_percent || 0}% off)` : "",
+    `Ref: <code>${escapeTg(subscription.transaction_ref)}</code>`,
+    `Status: Waiting for Bakong KHQR transfer or 1-Tap Approve below.`
+  ].filter(Boolean);
+
+  const replyMarkup = {
+    inline_keyboard: [
+      [
+        { text: "Approve & Activate", callback_data: `approve:${subscription.id}` },
+        { text: "Reject", callback_data: `reject:${subscription.id}` }
+      ]
+    ]
+  };
+
+  await sendAdminMessage(lines.join("
+"), { reply_markup: replyMarkup });
+  return true;
+}
+
 async function notifyReceiptToTelegram({ subscription, restaurant, planName }) {
-  const { token, adminChatId } = getBotConfig();
-  if (!token || !adminChatId) return false;
+  const { token, adminChatId, channelId } = getBotConfig();
+  const targetChat = adminChatId || channelId;
+  if (!token || !targetChat) return false;
 
   const amountStr =
     subscription.currency === "KHR"
@@ -60,7 +201,8 @@ async function notifyReceiptToTelegram({ subscription, restaurant, planName }) {
     subscription.payment_notes ? `Note: ${escapeTg(subscription.payment_notes)}` : ""
   ]
     .filter(Boolean)
-    .join("\n");
+    .join("
+");
 
   const replyMarkup = {
     inline_keyboard: [
@@ -71,27 +213,21 @@ async function notifyReceiptToTelegram({ subscription, restaurant, planName }) {
     ]
   };
 
-  // Try sending the actual receipt photo file via multipart FormData
   if (subscription.receipt_url) {
     const absPath = path.join(UPLOAD_ROOT, subscription.receipt_url.replace(/^\/+/, ""));
     if (fs.existsSync(absPath)) {
       try {
         const buf = fs.readFileSync(absPath);
-        const form = new FormData();
-        form.append("chat_id", adminChatId);
-        form.append("caption", caption);
-        form.append("parse_mode", "HTML");
-        form.append("reply_markup", JSON.stringify(replyMarkup));
-        form.append("photo", new Blob([buf]), path.basename(absPath));
-
-        const resp = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
-          method: "POST",
-          body: form
+        const json = await tgSendPhotoBuffer({
+          chatId: targetChat,
+          caption,
+          replyMarkup,
+          fileBuffer: buf,
+          filename: path.basename(absPath)
         });
-        const json = await resp.json().catch(() => null);
         if (json && json.ok) return true;
       } catch (err) {
-        console.warn("[Telegram] sendPhoto failed, falling back to text:", err.message);
+        console.warn("[Telegram] sendPhoto failed, falling back to text:", err.code || err.message);
       }
     }
   }
@@ -100,39 +236,59 @@ async function notifyReceiptToTelegram({ subscription, restaurant, planName }) {
   return true;
 }
 
-function escapeTg(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+async function notifyOrderPaymentToTelegram({ restaurantName, orderNumber, orderType, tableNumber, method, amountPaid, cashierName }) {
+  const { token, adminChatId, channelId } = getBotConfig();
+  if (!token || (!adminChatId && !channelId)) return false;
+
+  const lines = [
+    `<b>Order Payment Received</b>`,
+    restaurantName ? `Restaurant: <b>${escapeTg(restaurantName)}</b>` : "",
+    `Order: <code>${escapeTg(orderNumber)}</code>`,
+    tableNumber ? `Table: <b>${escapeTg(tableNumber)}</b>` : `Type: <b>${escapeTg(orderType || "dine_in")}</b>`,
+    `Method: <b>${escapeTg(String(method || "").toUpperCase())}</b>`,
+    `Amount Paid: <b>$${Number(amountPaid || 0).toFixed(2)}</b>`,
+    cashierName ? `Cashier: ${escapeTg(cashierName)}` : ""
+  ].filter(Boolean);
+
+  await sendAdminMessage(lines.join("
+"));
+  return true;
 }
 
-/**
- * Parse ABA Merchant / ABA Mobile / Bakong payment alert text (English or Khmer)
- * Examples supported:
- *  - "$49.01 paid by SOKHA CHAN (*123) on Dec 05, 2026..."
- *  - "USD 49.01 received from ..."
- *  - "You have received $19.02 from ..."
- *  - "KHR 200,901 paid by ..."
- *  - "200,901 KHR received..."
- *  - "បានទទួលប្រាក់ 200,901 ៛ ពី..."
- */
+async function sendTestTelegramMessage(triggeredBy = "Admin") {
+  const cfg = getBotConfig();
+  if (!cfg.token) {
+    return { ok: false, error: "TELEGRAM_BOT_TOKEN is missing in .env" };
+  }
+  const target = cfg.adminChatId || cfg.channelId;
+  if (!target) {
+    return { ok: false, error: "TELEGRAM_ADMIN_CHAT_ID is missing in .env" };
+  }
+  const resp = await tgApi("sendMessage", {
+    chat_id: target,
+    text: `<b>Kamong Telegram Bot Connected</b>
+IPv4 delivery verified.
+Triggered by: ${escapeTg(triggeredBy)}
+Time: ${new Date().toISOString()}`,
+    parse_mode: "HTML"
+  });
+  return { ok: Boolean(resp && resp.ok), targetChatId: target, telegramResponse: resp };
+}
+
 function parsePaymentAlertText(rawText) {
   const text = String(rawText || "").replace(/\s+/g, " ").trim();
   if (!text) return null;
 
-  // Ignore outgoing/sent/debit alerts so we only match incoming received payments
-  if (/\b(transferred to|you paid|sent to|withdrawn|debit|purchase at)\b/i.test(text)) {
+  if (/(transferred to|you paid|sent to|withdrawn|debit|purchase at)/i.test(text)) {
     return null;
   }
 
   const candidates = [];
 
-  // 1. USD formats: $49.01 | USD 49.01 | 49.01 USD
   const usdPatterns = [
     /\$\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})|[0-9]+\.[0-9]{1,2})/g,
-    /\bUSD\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/gi,
-    /([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})|[0-9]+\.[0-9]{1,2})\s*USD\b/gi
+    /USD\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/gi,
+    /([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})|[0-9]+\.[0-9]{1,2})\s*USD/gi
   ];
   for (const regex of usdPatterns) {
     let m;
@@ -142,9 +298,8 @@ function parsePaymentAlertText(rawText) {
     }
   }
 
-  // 2. KHR formats: KHR 200,901 | 200,901 KHR | 200,901 ៛ | ៛ 200,901
   const khrPatterns = [
-    /\bKHR\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,9})/gi,
+    /KHR\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,9})/gi,
     /([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,9})\s*(?:KHR|៛|រៀល)/gi,
     /៛\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,9})/g
   ];
@@ -158,7 +313,6 @@ function parsePaymentAlertText(rawText) {
 
   if (candidates.length === 0) return null;
 
-  // Also check if a Kamong transaction ref (e.g. KMG-SUB-...) was included in remark
   const refMatch = text.match(/KMG-SUB-[A-Z0-9-]+/i);
 
   return {
@@ -168,9 +322,6 @@ function parsePaymentAlertText(rawText) {
   };
 }
 
-/**
- * Activate a pending subscription inside an ACID transaction.
- */
 async function activatePendingSubscription(subscriptionId, verifiedBy, txNote = "") {
   return withTransaction(async (client) => {
     const sRes = await client.query(
@@ -227,10 +378,6 @@ async function activatePendingSubscription(subscriptionId, verifiedBy, txNote = 
   });
 }
 
-/**
- * Core Auto-Match Engine: matches an incoming ABA/Bakong notification text against recent PENDING subscriptions.
- * Matches by exact transactionRef first, then by exact unique USD or KHR amount (within last 2 hours).
- */
 async function processPaymentAlertText(rawText, sourceLabel = "telegram_auto_match") {
   const parsed = parsePaymentAlertText(rawText);
   if (!parsed) {
@@ -239,7 +386,6 @@ async function processPaymentAlertText(rawText, sourceLabel = "telegram_auto_mat
 
   let matchedRow = null;
 
-  // Priority 1: Exact invoice reference in transfer remark
   if (parsed.transactionRef) {
     const r = await pool.query(
       `SELECT id FROM subscriptions WHERE status = 'pending' AND UPPER(transaction_ref) = $1 LIMIT 1`,
@@ -248,7 +394,6 @@ async function processPaymentAlertText(rawText, sourceLabel = "telegram_auto_mat
     matchedRow = r.rows[0] || null;
   }
 
-  // Priority 2: Exact unique amount + currency among recent pending invoices (last 4 hours)
   if (!matchedRow) {
     for (const c of parsed.candidates) {
       if (c.currency === "USD") {
@@ -294,20 +439,17 @@ async function processPaymentAlertText(rawText, sourceLabel = "telegram_auto_mat
         `Ref: <code>${escapeTg(s.transaction_ref)}</code>`,
         `Storefront: /r/${escapeTg(s.restaurant_slug)}`,
         `Verified via: <code>${escapeTg(sourceLabel)}</code>`
-      ].join("\n")
+      ].join("
+")
     );
     return { matched: true, subscription: s };
   }
   return { matched: false, reason: res.reason || "Already active" };
 }
 
-/**
- * Handle Telegram inline button clicks (Approve / Reject) and Channel/Group payment posts.
- */
 async function handleTelegramUpdate(update) {
   const { adminChatId, channelId } = getBotConfig();
 
-  // 1. Handle 1-Tap Approve / Reject button clicks from Admin
   if (update.callback_query) {
     const cq = update.callback_query;
     const fromId = String(cq.from?.id || "");
@@ -324,7 +466,10 @@ async function handleTelegramUpdate(update) {
       if (result.activated) {
         const s = result.sub;
         await tgApi("answerCallbackQuery", { callback_query_id: cq.id, text: "Approved and activated!" });
-        await sendAdminMessage(`<b>Approved & Activated</b>\nRestaurant: <b>${escapeTg(s.restaurant_name)}</b>\nPlan: <b>${escapeTg(s.plan_name)}</b>\nLive URL: /r/${escapeTg(s.restaurant_slug)}`);
+        await sendAdminMessage(`<b>Approved & Activated</b>
+Restaurant: <b>${escapeTg(s.restaurant_name)}</b>
+Plan: <b>${escapeTg(s.plan_name)}</b>
+Live URL: /r/${escapeTg(s.restaurant_slug)}`);
       } else {
         await tgApi("answerCallbackQuery", { callback_query_id: cq.id, text: result.reason || "Already active" });
       }
@@ -343,7 +488,6 @@ async function handleTelegramUpdate(update) {
     }
   }
 
-  // 2. Handle Incoming ABA Payment Alerts posted to the configured Telegram Channel or Admin Chat
   const msg = update.channel_post || update.message;
   if (!msg) return;
 
@@ -351,17 +495,16 @@ async function handleTelegramUpdate(update) {
   const text = String(msg.text || msg.caption || "").trim();
   if (!text) return;
 
-  // Helpful /id command so user can discover their Channel ID or Chat ID effortlessly
   if (text === "/id" || text === "/start") {
     await tgApi("sendMessage", {
       chat_id: chatId,
-      text: `Kamong Payment Bot is connected.\nChat / Channel ID: <code>${chatId}</code>`,
+      text: `Kamong Payment Bot is connected.
+Chat / Channel ID: <code>${chatId}</code>`,
       parse_mode: "HTML"
     });
     return;
   }
 
-  // Only process payment alert messages from the designated payment channel (or forwarded to admin chat)
   const allowedChats = [channelId, adminChatId].filter(Boolean);
   if (allowedChats.length > 0 && !allowedChats.includes(chatId)) {
     return;
@@ -373,7 +516,6 @@ async function handleTelegramUpdate(update) {
   }
 }
 
-// Long-Polling Worker (works on both HTTP and HTTPS with zero webhook SSL issues!)
 let pollingRunning = false;
 let lastUpdateOffset = 0;
 
@@ -381,14 +523,16 @@ function startTelegramPolling() {
   const { token } = getBotConfig();
   if (!token || pollingRunning) return;
   pollingRunning = true;
-  console.log("Telegram Auto-Match Bot polling started.");
+  console.log("Telegram Auto-Match Bot polling started (IPv4 forced).");
 
   const pollLoop = async () => {
     while (pollingRunning) {
       try {
-        const url = `https://api.telegram.org/bot${token}/getUpdates?timeout=25&offset=${lastUpdateOffset}&allowed_updates=${encodeURIComponent(JSON.stringify(["message", "channel_post", "callback_query"]))}`;
-        const resp = await fetch(url);
-        const json = await resp.json().catch(() => null);
+        const qs = `timeout=25&offset=${lastUpdateOffset}&allowed_updates=${encodeURIComponent(JSON.stringify(["message", "channel_post", "callback_query"]))}`;
+        const json = await tgHttpsRequest(`/bot${token}/getUpdates?${qs}`, {
+          method: "GET",
+          timeoutMs: 35000
+        });
         if (json && json.ok && Array.isArray(json.result)) {
           for (const upd of json.result) {
             lastUpdateOffset = Math.max(lastUpdateOffset, upd.update_id + 1);
@@ -398,7 +542,7 @@ function startTelegramPolling() {
           await new Promise((r) => setTimeout(r, 4000));
         }
       } catch (err) {
-        console.warn("[Telegram Poll Retry]:", err.message);
+        console.warn("[Telegram Poll Retry]:", err.code || err.message);
         await new Promise((r) => setTimeout(r, 5000));
       }
     }
@@ -411,7 +555,10 @@ module.exports = {
   getBotConfig,
   isTelegramEnabled,
   sendAdminMessage,
+  notifyPendingCheckoutToTelegram,
   notifyReceiptToTelegram,
+  notifyOrderPaymentToTelegram,
+  sendTestTelegramMessage,
   parsePaymentAlertText,
   processPaymentAlertText,
   activatePendingSubscription,

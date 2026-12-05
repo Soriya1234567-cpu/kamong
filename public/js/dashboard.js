@@ -513,59 +513,43 @@
 
   // ==================== 2. OWNER PROFIT & ANALYTICS ====================
   async function renderOwnerOverview(el) {
-    let summary = {};
-    let expenses = [];
-    let items = [];
-    let tables = [];
-    let resv = [];
-    let staffList = [];
+    const today = new Date().toISOString().slice(0, 10);
+    const first = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+    const fromVal = el.dataset.from || first;
+    const toVal = el.dataset.to || today;
 
-    try {
-      const [sR, eR, mR, tR, rR, stR] = await Promise.all([
-        request("/finance/summary").catch(() => ({ data: {} })),
-        request("/expenses").catch(() => ({ data: [] })),
-        request("/menu").catch(() => ({ data: [] })),
-        request("/tables").catch(() => ({ data: [] })),
-        request("/reservations").catch(() => ({ data: [] })),
-        request("/staff").catch(() => ({ data: [] }))
-      ]);
-      summary = sR?.data || sR || {};
-      expenses = Array.isArray(eR?.data) ? eR.data : (Array.isArray(eR) ? eR : []);
-      items = Array.isArray(mR?.data) ? mR.data : (Array.isArray(mR) ? mR : []);
-      tables = Array.isArray(tR?.data) ? tR.data : (Array.isArray(tR) ? tR : []);
-      resv = Array.isArray(rR?.data) ? rR.data : (Array.isArray(rR) ? rR : []);
-      staffList = Array.isArray(stR?.data) ? stR.data : (Array.isArray(stR) ? stR : []);
-    } catch (_) {}
+    const [repRes, invRes, menuRes, tablesRes, staffRes] = await Promise.all([
+      request(`/reports/profit-summary?from=${encodeURIComponent(fromVal)}&to=${encodeURIComponent(toVal)}`).catch((err) => ({ error: err.message, data: null })),
+      request("/inventory").catch(() => ({ data: { lowStockCount: 0 } })),
+      request("/menu").catch(() => ({ data: [] })),
+      request("/tables").catch(() => ({ data: [] })),
+      request("/staff").catch(() => ({ data: [] }))
+    ]);
 
-    const revenue = Number(summary.revenue ?? summary.totalRevenue ?? 0);
-    const cogs = Number(summary.cogs ?? summary.totalCogs ?? 0);
-    const opExpenses = Number(
-      summary.expenses ?? summary.operatingExpenses ?? summary.totalExpenses ??
-      expenses.reduce((acc, row) => acc + Number(row.amount || 0), 0)
-    );
-    const netProfit = Number(summary.netProfit ?? (revenue - cogs - opExpenses));
-    const ordersCount = Number(summary.ordersCount ?? summary.totalOrders ?? 0);
-
-    const menuCount = items.length;
-    const tableCount = tables.length;
-    const staffCount = staffList.length;
-    const rObj = state.user?.restaurant || {};
-    const hasAboutCustom = Boolean((rObj.about_story && rObj.about_story.length > 40) || rObj.about_hero_image);
-    const hasProfileSet = Boolean(rObj.phone && rObj.opening_hours);
+    const r = repRes?.data || {
+      paidOrdersCount: 0, totalRevenue: 0, totalExpenses: 0, netProfit: 0, netProfitMarginPct: 0,
+      expensesByCategory: { cogs: 0, labor: 0, rent: 0, utility: 0, supplies: 0, waste: 0 },
+      revenueByMethod: { cash: 0, qr: 0, card: 0 }, dailyTrend: []
+    };
+    const lowStock = invRes?.data?.lowStockCount || 0;
+    const menuItems = Array.isArray(menuRes?.data) ? menuRes.data : [];
+    const tableItems = Array.isArray(tablesRes?.data) ? tablesRes.data : [];
+    const staffItems = Array.isArray(staffRes?.data) ? staffRes.data : [];
+    const rObj = state.me?.restaurant || {};
 
     const steps = [
-      { done: hasProfileSet, label: t("step_profile"), tab: "owner-settings", icon: "settings" },
-      { done: menuCount > 0, label: `${t("step_menu")} (${menuCount})`, tab: "owner-menu", icon: "utensils" },
-      { done: tableCount > 0, label: `${t("step_tables")} (${tableCount})`, tab: "owner-tables", icon: "qr-code" },
-      { done: hasAboutCustom, label: t("step_about"), tab: "owner-about", icon: "book-open" },
-      { done: staffCount > 1, label: `${t("step_staff")} (${staffCount})`, tab: "owner-staff", icon: "users" }
+      { done: Boolean(rObj.phone && rObj.opening_hours), label: t("step_profile"), tab: "owner-settings", icon: "settings" },
+      { done: menuItems.length > 0, label: `${t("step_menu")} (${menuItems.length})`, tab: "owner-menu", icon: "utensils" },
+      { done: tableItems.length > 0, label: `${t("step_tables")} (${tableItems.length})`, tab: "owner-tables", icon: "qr-code" },
+      { done: Boolean((rObj.about_story && rObj.about_story.length > 40) || rObj.about_hero_image), label: t("step_about"), tab: "owner-about", icon: "book-open" },
+      { done: staffItems.length > 1, label: `${t("step_staff")} (${staffItems.length})`, tab: "owner-staff", icon: "users" }
     ];
     const doneCount = steps.filter((s) => s.done).length;
     const pctDone = Math.round((doneCount / steps.length) * 100);
 
     const checklistHtml = (!state.checklistDismissed && doneCount < steps.length) ? `
       <div class="bg-white rounded-3xl border border-orange-200 p-4 sm:p-6 shadow-sm space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <div class="flex items-center gap-2">
               <span class="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700 text-xs font-black">${doneCount} / ${steps.length}</span>
@@ -575,10 +559,8 @@
           </div>
           <button type="button" id="dismissChecklistBtn" class="self-start sm:self-auto text-xs font-bold text-slate-400 hover:text-slate-700">${escapeHtml(t("checklist_dismiss"))}</button>
         </div>
-        <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
-          <div class="h-full bg-gradient-to-r from-orange-500 to-emerald-500 transition-all" style="width:${pctDone}%"></div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-gradient-to-r from-orange-500 to-emerald-500 transition-all" style="width:${pctDone}%"></div></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
           ${steps.map((s, idx) => `
             <div class="rounded-2xl border ${s.done ? "border-emerald-200 bg-emerald-50/50" : "border-slate-200 bg-slate-50"} p-3.5 flex flex-col justify-between gap-2.5">
               <div class="flex items-start gap-2">
@@ -591,55 +573,75 @@
       </div>` : "";
 
     el.innerHTML = `
-      ${checklistHtml}
-      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
-          <div class="text-xs font-bold text-slate-500">Gross Revenue (${ordersCount} orders)</div>
-          <div class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">${money(revenue)}</div>
-          <div class="text-xs font-semibold text-slate-400 mt-1">${khr(Math.round(revenue * 4100))}</div>
-        </div>
-        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
-          <div class="text-xs font-bold text-slate-500">Ingredient Cost (COGS)</div>
-          <div class="text-2xl sm:text-3xl font-black text-amber-600 mt-1">${money(cogs)}</div>
-          <div class="text-xs font-semibold text-slate-400 mt-1">${khr(Math.round(cogs * 4100))}</div>
-        </div>
-        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
-          <div class="text-xs font-bold text-slate-500">Operating Expenses</div>
-          <div class="text-2xl sm:text-3xl font-black text-rose-600 mt-1">${money(opExpenses)}</div>
-          <div class="text-xs font-semibold text-slate-400 mt-1">${khr(Math.round(opExpenses * 4100))}</div>
-        </div>
-        <div class="bg-white rounded-3xl p-5 border ${netProfit >= 0 ? "border-emerald-200" : "border-rose-200"} shadow-sm">
-          <div class="text-xs font-bold text-slate-500">Net Profit</div>
-          <div class="text-2xl sm:text-3xl font-black ${netProfit >= 0 ? "text-emerald-600" : "text-rose-600"} mt-1">${money(netProfit)}</div>
-          <div class="text-xs font-semibold text-slate-400 mt-1">${khr(Math.round(netProfit * 4100))}</div>
-        </div>
-      </div>
+      <div class="space-y-5">
+        ${repRes?.error ? `<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-4 py-3 text-xs font-semibold flex flex-wrap items-center justify-between gap-2"><span>${escapeHtml(repRes.error)}</span><button type="button" data-jump-tab="owner-subscription" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white font-extrabold">View Plan</button></div>` : ""}
+        ${checklistHtml}
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
-          <div class="text-xs font-bold text-slate-500">Active Menu Dishes</div>
-          <div class="text-2xl font-black text-slate-900 mt-1">${menuCount}</div>
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-sm">
+          <div class="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
+            <span>Date Range:</span>
+            <input id="repFrom" type="date" value="${escapeHtml(fromVal)}" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold" />
+            <span>to</span>
+            <input id="repTo" type="date" value="${escapeHtml(toVal)}" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold" />
+            <button type="button" id="applyRepFilter" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold transition">Apply</button>
+          </div>
+          ${lowStock > 0
+            ? `<button type="button" data-jump-tab="owner-inventory" class="self-start md:self-auto px-3.5 py-2 rounded-xl bg-rose-100 text-rose-700 text-xs font-extrabold inline-flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4"></i><span>${lowStock} Low-Stock Alert(s)</span></button>`
+            : `<span class="self-start md:self-auto px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold inline-flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-4 h-4"></i><span>Inventory Healthy</span></span>`}
         </div>
-        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
-          <div class="text-xs font-bold text-slate-500">Configured Tables</div>
-          <div class="text-2xl font-black text-slate-900 mt-1">${tableCount}</div>
-        </div>
-        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
-          <div class="text-xs font-bold text-slate-500">Reservations / Inquiries</div>
-          <div class="text-2xl font-black text-slate-900 mt-1">${resv.length}</div>
-        </div>
-      </div>
-    `;
 
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_revenue"))} (${r.paidOrdersCount || 0} orders)</div><div class="text-2xl sm:text-3xl font-black text-emerald-600 mt-1">${money(r.totalRevenue || 0)}</div><div class="text-xs font-semibold text-slate-400 mt-1">${khr(Math.round((r.totalRevenue || 0) * 4100))}</div></div>
+          <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_expenses"))}</div><div class="text-2xl sm:text-3xl font-black text-rose-600 mt-1">${money(r.totalExpenses || 0)}</div><div class="text-xs font-semibold text-slate-400 mt-1">${khr(Math.round((r.totalExpenses || 0) * 4100))}</div></div>
+          <div class="bg-white rounded-3xl p-5 border ${(r.netProfit || 0) >= 0 ? "border-emerald-200" : "border-rose-200"} shadow-sm"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_profit"))}</div><div class="text-2xl sm:text-3xl font-black ${(r.netProfit || 0) >= 0 ? "text-slate-900" : "text-rose-600"} mt-1">${money(r.netProfit || 0)}</div><div class="text-xs font-semibold text-slate-400 mt-1">${khr(Math.round((r.netProfit || 0) * 4100))}</div></div>
+          <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm"><div class="text-xs font-bold text-slate-500">${escapeHtml(t("kpi_margin"))}</div><div class="text-2xl sm:text-3xl font-black text-orange-600 mt-1">${r.netProfitMarginPct || 0}%</div><div class="text-xs font-semibold text-slate-400 mt-1">${menuItems.length} dishes • ${tableItems.length} tables</div></div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-sm"><h3 class="font-extrabold text-sm text-slate-900 mb-4">Daily Revenue vs Operating Expenses</h3><div class="relative w-full h-64 sm:h-72"><canvas id="trendChart"></canvas></div></div>
+          <div class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-sm"><h3 class="font-extrabold text-sm text-slate-900 mb-4">Expenses by Category</h3><div class="relative w-full h-64 sm:h-72 flex items-center justify-center"><canvas id="expensePieChart"></canvas></div></div>
+        </div>
+
+        <div class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+          <h3 class="font-extrabold text-sm text-slate-900 mb-3">Revenue by Payment Method</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-100"><div class="text-xs font-bold text-emerald-700">Cash</div><div class="text-2xl font-black text-emerald-900 mt-1">${money(r.revenueByMethod?.cash || 0)}</div></div>
+            <div class="p-4 rounded-2xl bg-orange-50 border border-orange-100"><div class="text-xs font-bold text-orange-700">Bakong KHQR</div><div class="text-2xl font-black text-orange-900 mt-1">${money(r.revenueByMethod?.qr || 0)}</div></div>
+            <div class="p-4 rounded-2xl bg-sky-50 border border-sky-100"><div class="text-xs font-bold text-sky-700">Card</div><div class="text-2xl font-black text-sky-900 mt-1">${money(r.revenueByMethod?.card || 0)}</div></div>
+          </div>
+        </div>
+      </div>`;
+
+    document.getElementById("applyRepFilter")?.addEventListener("click", () => {
+      el.dataset.from = document.getElementById("repFrom").value;
+      el.dataset.to = document.getElementById("repTo").value;
+      selectTab("owner-overview");
+    });
     document.getElementById("dismissChecklistBtn")?.addEventListener("click", () => {
       state.checklistDismissed = true;
       localStorage.setItem("kamong_checklist_dismissed", "1");
       selectTab("owner-overview");
     });
+    el.querySelectorAll("[data-jump-tab]").forEach((b) => b.addEventListener("click", () => selectTab(b.getAttribute("data-jump-tab"))));
 
-    el.querySelectorAll("[data-jump-tab]").forEach((b) => {
-      b.addEventListener("click", () => selectTab(b.getAttribute("data-jump-tab")));
-    });
+    if (window.Chart) {
+      const trend = Array.isArray(r.dailyTrend) ? r.dailyTrend : [];
+      const labels = trend.length ? trend.map((d) => d.day) : [today];
+      state.charts.push(new Chart(document.getElementById("trendChart"), {
+        type: "bar",
+        data: { labels, datasets: [
+          { label: "Revenue ($)", data: trend.length ? trend.map((d) => d.revenue) : [0], backgroundColor: "#10b981", borderRadius: 8 },
+          { label: "Expenses ($)", data: trend.length ? trend.map((d) => d.expenses) : [0], backgroundColor: "#f43f5e", borderRadius: 8 }
+        ] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+      }));
+      const catEntries = Object.entries(r.expensesByCategory || {}).filter(([, v]) => Number(v) > 0);
+      state.charts.push(new Chart(document.getElementById("expensePieChart"), {
+        type: "doughnut",
+        data: { labels: catEntries.length ? catEntries.map(([k]) => k.toUpperCase()) : ["No Expenses"], datasets: [{ data: catEntries.length ? catEntries.map(([, v]) => v) : [1], backgroundColor: ["#f97316", "#0ea5e9", "#8b5cf6", "#f59e0b", "#10b981", "#f43f5e"] }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+      }));
+    }
   }
 
   // ==================== 3. KITCHEN QUEUE (KDS) ====================
@@ -812,70 +814,76 @@
     const items = (await request("/menu")).data || [];
     let uploadedPhotoUrl = "";
 
-    el.innerHTML = `${renderExcelToolbar("menu", "owner-menu")}</div>
-      <form id="createMenuForm" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
-        <div class="flex items-center justify-between">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-          <span class="text-xs text-slate-400 font-semibold">Upload a food photo directly (JPG, PNG, WEBP up to 5MB)</span>
-        </div>
-        <div class="g         <input name="name" required placeholder="Dish Name (EN) *" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-          <input name="nameKm" placeholder="Dish Name (Khmer)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-          <select name="category" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"><option value="mains">Mains</option><option value="drinks">Drinks</option><option value="sides">Sides</option><option value="desserts">Desserts</option></select>
-          <input name="price" type="number" step="0.01" min="0" required placeholder="Selling Price ($)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-          <input name="unitCost" type="number" step="0.01" min="0" value="0" placeholder="Unit Cost ($)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-        </div>
-        <div class="grid sm:grid-cols-2 gap-3">
-          <input name="description" placeholder="Description (English)..." class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-          <input name="descriptionKm" placeholder="Description (Khmer)..." class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-        </div>
-        <div class="grid sm:grid-cols-3 gap-3 items-center">
-          <div class="sm:col-span-2 flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-dashed border-slate-300">
-            <img id="newMenuPhotoPreview" src="" class="hidden w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0" />
-            <div class="flex-1">
-              <label class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-extrabold transition">
-                <i data-lucide="upload" class="w-3.5 h-3.5"></i><span>${escapeHtml(t("btn_upload_photo"))}</span>
-                <input type="file" id="newMenuPhotoFile" accept="image/jpeg,image/png,image/webp" class="hidden" />
-              </label>
-              <span id="newMenuPhotoStatus" class="text-xs text-slate-500 ml-2">No photo uploaded yet</span>
+    el.innerHTML = `
+      <div class="space-y-5">
+        <form id="createMenuForm" class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h2 class="font-extrabold text-base text-slate-900">Add New Food / Drink Item</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Add dishes below or bulk import from Excel (.xlsx / .csv).</p>
             </div>
+            ${renderExcelToolbar("menu", "owner-menu")}
           </div>
-          <input name="imageUrl" id="newMenuImageUrl" placeholder="Or paste image URL" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
-        </div>
-        <button type="submit" class="px-6 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs inline-flex items-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i><span>${escapeHtml(t("btn_create_item"))}</span></button>
-      </form>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Dish Name (EN) *</label><input name="name" required placeholder="e.g. Beef Lok Lak" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Dish Name (Khmer)</label><input name="nameKm" placeholder="ឡុកឡាក់សាច់គោ" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Category</label><select name="category" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-bold"><option value="mains">Mains</option><option value="drinks">Drinks</option><option value="sides">Sides</option><option value="desserts">Desserts</option></select></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Selling Price ($) *</label><input name="price" type="number" step="0.01" min="0" required placeholder="4.50" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Unit Cost ($)</label><input name="unitCost" type="number" step="0.01" min="0" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Description (English)</label><input name="description" placeholder="Short description..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Description (Khmer)</label><input name="descriptionKm" placeholder="ពិពណ៌នាមុខម្ហូបជាភាសាខ្មែរ..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 items-center">
+            <div class="lg:col-span-2 flex flex-wrap items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-dashed border-slate-300">
+              <img id="newMenuPhotoPreview" src="" class="hidden w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0" />
+              <div class="flex flex-wrap items-center gap-2 flex-1">
+                <label class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-extrabold transition">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i><span>${escapeHtml(t("btn_upload_photo"))}</span>
+                  <input type="file" id="newMenuPhotoFile" accept="image/jpeg,image/png,image/webp" class="hidden" />
+                </label>
+                <span id="newMenuPhotoStatus" class="text-xs text-slate-500">JPG, PNG, WEBP up to 5MB</span>
+              </div>
+            </div>
+            <input name="imageUrl" id="newMenuImageUrl" placeholder="Or paste image URL (https://...)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs" />
+          </div>
+          <button type="submit" class="px-6 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs inline-flex items-center gap-1.5 shadow-sm transition"><i data-lucide="plus" class="w-4 h-4"></i><span>${escapeHtml(t("btn_create_item"))}</span></button>
+        </form>
 
-      <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="w-full min-w-[640px] text-sm text-left">
-            <thead class="bg-slate-50 text-xs uppercase text-slate-500 font-extrabold">
-              <tr><th class="px-5 py-3">Photo & Dish</th><th class="px-5 py-3">Category</th><th class="px-5 py-3">Price</th><th class="px-5 py-3">Unit Cost</th><th class="px-5 py-3">Status</th><th class="px-5 py-3 text-right">Actions</th></tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              ${items.length === 0 ? `<tr><td colspan="6" class="px-5 py-10 text-center text-slate-400 font-semibold">No menu items yet. Add your first dish above.</td></tr>`
-              : items.map((m) => `
-                <tr>
-                  <td class="px-5 py-3">
-                    <div class="flex items-center gap-3">
-                      <img src="${escapeHtml(m.imageUrl || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=160&q=60")}" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0" />
-                      <div><div class="font-extrabold text-slate-900">${escapeHtml(m.name)}</div><div class="text-xs text-slate-500">${escapeHtml(m.nameKm || "")}</div></div>
-                    </div>
-                  </td>
-                  <td class="px-5 py-3 uppercase text-xs font-bold text-slate-500">${escapeHtml(m.category)}</td>
-                  <td class="px-5 py-3 font-black text-orange-600">${money(m.price)}</td>
-                  <td class="px-5 py-3 text-slate-500">${money(m.unitCost)}</td>
-                  <td class="px-5 py-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${m.isAvailable ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}">${m.isAvailable ? "Available" : "Sold Out"}</span></td>
-                  <td class="px-5 py-3 text-right space-x-1 whitespace-nowrap">
-                    <button data-edit-menu="${m.id}" class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold">Edit</button>
-                    <button data-toggle-menu="${m.id}:${!m.isAvailable}" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold">${m.isAvailable ? "Sold Out" : "Available"}</button>
-                    <button data-del-menu="${m.id}" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold">Delete</button>
-                  </td>
-                </tr>`).join("")}
-            </tbody>
-          </table>
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[700px] text-sm text-left">
+              <thead class="bg-slate-50 text-xs uppercase text-slate-500 font-extrabold">
+                <tr><th class="px-5 py-3.5">Photo & Dish</th><th class="px-5 py-3.5">Category</th><th class="px-5 py-3.5">Price</th><th class="px-5 py-3.5">Unit Cost</th><th class="px-5 py-3.5">Status</th><th class="px-5 py-3.5 text-right">Actions</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${items.length === 0 ? `<tr><td colspan="6" class="px-5 py-10 text-center text-slate-400 font-semibold">No menu items yet. Add your first dish above.</td></tr>`
+                : items.map((m) => `
+                  <tr class="hover:bg-slate-50/70 transition">
+                    <td class="px-5 py-3.5">
+                      <div class="flex items-center gap-3">
+                        <img src="${escapeHtml(m.imageUrl || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=160&q=60")}" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0" />
+                        <div><div class="font-extrabold text-slate-900">${escapeHtml(m.name)}</div><div class="text-xs text-slate-500">${escapeHtml(m.nameKm || "")}</div></div>
+                      </div>
+                    </td>
+                    <td class="px-5 py-3.5 uppercase text-xs font-bold text-slate-500">${escapeHtml(m.category)}</td>
+                    <td class="px-5 py-3.5 font-black text-orange-600">${money(m.price)}</td>
+                    <td class="px-5 py-3.5 text-slate-500">${money(m.unitCost)}</td>
+                    <td class="px-5 py-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${m.isAvailable ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}">${m.isAvailable ? "Available" : "Sold Out"}</span></td>
+                    <td class="px-5 py-3.5 text-right space-x-1.5 whitespace-nowrap">
+                      <button type="button" data-edit-menu="${escapeHtml(m.id)}" class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold transition">Edit</button>
+                      <button type="button" data-toggle-menu="${escapeHtml(m.id)}:${!m.isAvailable}" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">${m.isAvailable ? "Sold Out" : "Available"}</button>
+                      <button type="button" data-del-menu="${escapeHtml(m.id)}" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition">Delete</button>
+                    </td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>`;
 
-    document.getElementById("newMenuPhotoFile").addEventListener("change", async (e) => {
+    document.getElementById("newMenuPhotoFile")?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0]; if (!file) return;
       const fd = new FormData(); fd.append("photo", file);
       document.getElementById("newMenuPhotoStatus").textContent = "Uploading...";
@@ -887,13 +895,10 @@
         prev.src = uploadedPhotoUrl; prev.classList.remove("hidden");
         document.getElementById("newMenuPhotoStatus").textContent = "Photo uploaded";
         toast("Food photo uploaded", "success");
-      } catch (err) {
-        document.getElementById("newMenuPhotoStatus").textContent = "Upload failed";
-        toast(err.message, "error");
-      }
+      } catch (err) { document.getElementById("newMenuPhotoStatus").textContent = "Upload failed"; toast(err.message, "error"); }
     });
 
-    document.getElementById("createMenuForm").addEventListener("submit", async (e) => {
+    document.getElementById("createMenuForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(e.target).entries());
       if (uploadedPhotoUrl && !body.imageUrl) body.imageUrl = uploadedPhotoUrl;
@@ -902,48 +907,56 @@
     });
 
     el.querySelectorAll("[data-edit-menu]").forEach((btn) => btn.addEventListener("click", () => {
-      const item = items.find((i) => i.id === btn.getAttribute("data-edit-menu"));
+      const item = items.find((i) => String(i.id) === String(btn.getAttribute("data-edit-menu")));
       if (item) openEditMenuModal(item);
     }));
     el.querySelectorAll("[data-toggle-menu]").forEach((btn) => btn.addEventListener("click", async () => {
       const [id, nextAvail] = btn.getAttribute("data-toggle-menu").split(":");
-      try { await request(`/menu/${id}`, { method: "PATCH", body: { isAvailable: nextAvail === "true" } }); toast("Availability updated", "success"); selectTab("owner-menu"); } catch (err) { toast(err.message, "error"); }
+      try { await request(`/menu/${id}`, { method: "PATCH", body: { isAvailable: nextAvail === "true" } }); toast("Availability updated", "success"); selectTab("owner-menu"); }
+      catch (err) { toast(err.message, "error"); }
     }));
     el.querySelectorAll("[data-del-menu]").forEach((btn) => btn.addEventListener("click", async () => {
       if (!confirm("Delete this menu item?")) return;
-      try { await request(`/menu/${btn.getAttribute("data-del-menu")}`, { method: "DELETE" }); toast("Menu item deleted", "info"); selectTab("owner-menu"); } catch (err) { toast(err.message, "error"); }
+      try { await request(`/menu/${btn.getAttribute("data-del-menu")}`, { method: "DELETE" }); toast("Menu item deleted", "info"); selectTab("owner-menu"); }
+      catch (err) { toast(err.message, "error"); }
     }));
   }
 
   function openEditMenuModal(item) {
     const modal = document.getElementById("editMenuModal"), body = document.getElementById("editMenuModalBody");
+    if (!modal || !body) return;
     body.innerHTML = `
-      <form id="editMenuForm" class="space-y-3">
-        <div class="grid grid-cols-2 gap-3">
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Name (EN)</label><input name="name" value="${escapeHtml(item.name)}" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+      <form id="editMenuForm" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Name (EN) *</label><input name="name" value="${escapeHtml(item.name)}" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
           <div><label class="block text-xs font-bold text-slate-600 mb-1">Name (Khmer)</label><input name="nameKm" value="${escapeHtml(item.nameKm || "")}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
         </div>
-        <div class="grid grid-cols-3 gap-3">
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Category</label><select name="category" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"><option value="mains" ${item.category === "mains" ? "selected" : ""}>Mains</option><option value="drinks" ${item.category === "drinks" ? "selected" : ""}>Drinks</option><option value="sides" ${item.category === "sides" ? "selected" : ""}>Sides</option><option value="desserts" ${item.category === "desserts" ? "selected" : ""}>Desserts</option></select></div>
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Price ($)</label><input name="price" type="number" step="0.01" value="${item.price}" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Cost ($)</label><input name="unitCost" type="number" step="0.01" value="${item.unitCost || 0}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Category</label><select name="category" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold"><option value="mains" ${item.category === "mains" ? "selected" : ""}>Mains</option><option value="drinks" ${item.category === "drinks" ? "selected" : ""}>Drinks</option><option value="sides" ${item.category === "sides" ? "selected" : ""}>Sides</option><option value="desserts" ${item.category === "desserts" ? "selected" : ""}>Desserts</option></select></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Price ($) *</label><input name="price" type="number" step="0.01" min="0" value="${item.price}" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">Unit Cost ($)</label><input name="unitCost" type="number" step="0.01" min="0" value="${item.unitCost || 0}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
         </div>
         <div><label class="block text-xs font-bold text-slate-600 mb-1">Description (EN)</label><input name="description" value="${escapeHtml(item.description || "")}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
         <div><label class="block text-xs font-bold text-slate-600 mb-1">Description (Khmer)</label><input name="descriptionKm" value="${escapeHtml(item.descriptionKm || "")}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
-        <div class="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200">
-          <img id="editMenuPhotoPreview" src="${escapeHtml(item.imageUrl || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=160&q=60")}" class="w-16 h-16 rounded-xl object-cover border border-slate-200" />
-          <div class="flex-1 space-y-1.5">
-            <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-orange-600 text-white text-xs font-bold">
+        <div class="flex flex-col sm:flex-row items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+          <img id="editMenuPhotoPreview" src="${escapeHtml(item.imageUrl || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=160&q=60")}" class="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0" />
+          <div class="flex-1 w-full space-y-1.5">
+            <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-orange-600 text-white text-xs font-bold transition">
               <i data-lucide="upload" class="w-3.5 h-3.5"></i><span>Change Food Photo</span>
               <input type="file" id="editMenuPhotoFile" accept="image/jpeg,image/png,image/webp" class="hidden" />
             </label>
-            <input name="imageUrl" id="editMenuImageUrl" value="${escapeHtml(item.imageUrl || "")}" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white" />
+            <input name="imageUrl" id="editMenuImageUrl" value="${escapeHtml(item.imageUrl || "")}" placeholder="Or paste image URL" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white" />
           </div>
         </div>
-        <button type="submit" class="w-full py-3 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-sm">Save Changes</button>
+        <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer"><input type="checkbox" name="isAvailable" ${item.isAvailable !== false ? "checked" : ""} class="w-4 h-4 rounded accent-orange-500" /><span>Available for customer ordering</span></label>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="cancelEditMenuBtn" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">Cancel</button>
+          <button type="submit" class="px-6 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs shadow-sm transition">Save Changes</button>
+        </div>
       </form>`;
 
-    document.getElementById("editMenuPhotoFile").addEventListener("change", async (e) => {
+    document.getElementById("cancelEditMenuBtn")?.addEventListener("click", () => { modal.classList.add("hidden"); modal.classList.remove("flex"); });
+    document.getElementById("editMenuPhotoFile")?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0]; if (!file) return;
       const fd = new FormData(); fd.append("photo", file);
       try {
@@ -953,16 +966,23 @@
         toast("Photo uploaded", "success");
       } catch (err) { toast(err.message, "error"); }
     });
-
-    document.getElementById("editMenuForm").addEventListener("submit", async (e) => {
+    document.getElementById("editMenuForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const fd = new FormData(e.target);
       try {
-        await request(`/menu/${item.id}`, { method: "PATCH", body: Object.fromEntries(new FormData(e.target).entries()) });
+        await request(`/menu/${item.id}`, {
+          method: "PATCH",
+          body: {
+            name: fd.get("name"), nameKm: fd.get("nameKm"), category: fd.get("category"),
+            price: Number(fd.get("price")), unitCost: Number(fd.get("unitCost") || 0),
+            description: fd.get("description"), descriptionKm: fd.get("descriptionKm"),
+            imageUrl: fd.get("imageUrl"), isAvailable: e.target.querySelector('[name="isAvailable"]')?.checked ?? true
+          }
+        });
         modal.classList.add("hidden"); modal.classList.remove("flex");
         toast("Menu item updated", "success"); selectTab("owner-menu");
       } catch (err) { toast(err.message, "error"); }
     });
-
     modal.classList.remove("hidden"); modal.classList.add("flex"); refreshIcons();
   }
 
@@ -971,7 +991,7 @@
     const baseParam = encodeURIComponent(getOrigin());
     const { restaurantName, restaurantSlug, tables } = (await request(`/qr/tables/batch?baseUrl=${baseParam}`)).data;
 
-    el.innerHTML = `${renderExcelToolbar("tables", "owner-tables")}</div>
+    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Tables Bulk Excel</span>${renderExcelToolbar("tables", "owner-tables")}</div>
       <div class="flex flex-wrap items-end justify-between gap-4 bg-white rounded-3xl border border-slate-200 p-5">
         <form id="addTableForm" class="flex flex-wrap items-end gap-3">
           <div><label class="block text-xs font-bold text-slate-600 mb-1">Table Number</label><input name="tableNumber" required placeholder="e.g. T09" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
@@ -1036,11 +1056,13 @@
     }
 
     el.innerHTML = `
-      <form id="aboutBuilderForm" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-6 max-w-4xl">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+      <form id="aboutBuilderForm" class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-6 w-full max-w-5xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
-            <div class="flex flex-wrap items-center justify-between gap-3">
-            <p class="text-xs text-slate-500">Customize your restaurant's public About page in English and Khmer, including cover photo, highlights, anef="/r/${encodeURIComponent(r.slug || "")}#about" target="_blank" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-800 inline-flex items-center gap-1.5"><span>${escapeHtml(t("btn_preview_about"))}</span><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>
+            <h2 class="font-extrabold text-lg text-slate-900">About Page Builder</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Customize your restaurant's public About page in English and Khmer, including cover photo, highlights, and gallery.</p>
+          </div>
+          <a href="/r/${encodeURIComponent(r.slug || "")}#about" target="_blank" class="self-start sm:self-auto px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-800 inline-flex items-center gap-1.5 shrink-0 transition"><span>${escapeHtml(t("btn_preview_about"))}</span><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>
         </div>
 
         <!-- Cover Hero Image Upload -->
@@ -1170,7 +1192,7 @@
   // ==================== 9. INVENTORY, 10. EXPENSES, 11. RESERVATIONS, 12. STAFF ====================
   async function renderOwnerInventory(el) {
     const { items, lowStockCount } = (await request("/inventory")).data;
-    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Inventory Bulk Excel</span>${renderExcelToolbar("inventory", "owner-inventory")}</div></div>
+    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Inventory Bulk Excel</span>${renderExcelToolbar("inventory", "owner-inventory")}</div>
       <form id="addInvForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
         <input name="itemName" required placeholder="Ingredient Name *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <input name="unit" required placeholder="Unit (kg, pcs)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
@@ -1187,7 +1209,7 @@
 
   async function renderOwnerExpenses(el) {
     const expenses = (await request("/expenses")).data || [], today = new Date().toISOString().slice(0, 10);
-    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Expenses Bulk Excel</span>${renderExcelToolbar("expenses", "owner-expenses")}</div></div>
+    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Expenses Bulk Excel</span>${renderExcelToolbar("expenses", "owner-expenses")}</div>
       <form id="addExpenseForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
         <input name="title" required placeholder="Expense Title *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <select name="category" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"><option value="cogs">COGS</option><option value="labor">Labor</option><option value="rent">Rent</option><option value="utility">Utility</option><option value="supplies">Supplies</option><option value="waste">Waste</option></select>
@@ -1560,15 +1582,20 @@
       if (impBtn) { openExcelImportPicker(impBtn.getAttribute("data-imp-excel")); return; }
     });
     const mobBtn = document.getElementById("mobileMenuBtn");
+    const mobClose = document.getElementById("closeMobileSidebarBtn");
     const mobSide = document.getElementById("dashSidebar");
     const mobBack = document.getElementById("mobileSidebarBackdrop");
     const toggleMob = (open) => {
       if (!mobSide || !mobBack) return;
-      if (open) { mobSide.classList.remove("hidden"); mobBack.classList.remove("hidden"); }
-      else { mobSide.classList.add("hidden"); mobBack.classList.add("hidden"); }
+      mobSide.classList.toggle("-translate-x-full", !open);
+      mobBack.classList.toggle("hidden", !open);
     };
     mobBtn?.addEventListener("click", () => toggleMob(true));
+    mobClose?.addEventListener("click", () => toggleMob(false));
     mobBack?.addEventListener("click", () => toggleMob(false));
+    document.getElementById("sidebarNav")?.addEventListener("click", (e) => {
+      if (window.innerWidth < 1024 && e.target.closest("button")) toggleMob(false);
+    });
     document.getElementById("logoutBtn")?.addEventListener("click", () => { clearSession(); state.me = null; state.activeTab = ""; toast("Signed out", "info"); showLogin(); });
     document.getElementById("closePosModalBtn")?.addEventListener("click", () => { const m = document.getElementById("posCheckoutModal"); m.classList.add("hidden"); m.classList.remove("flex"); });
     document.getElementById("closeReceiptBtn")?.addEventListener("click", () => { const m = document.getElementById("receiptModal"); m.classList.add("hidden"); m.classList.remove("flex"); });

@@ -1,3 +1,5 @@
+const dns = require("dns");
+if (typeof dns.setDefaultResultOrder === "function") dns.setDefaultResultOrder("ipv4first");
 const path = require("path");
 const express = require("express");
 const cors = require("cors");
@@ -110,6 +112,6 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Kamong SaaS v6.2 (Onboarding + Excel Import Ready) running at http://localhost:${PORT}`);
+  console.log(`Kamong SaaS v6.8 (Profit Analytics + Menu Edit + Telegram IPv4 Ready) running at http://localhost:${PORT}`);
   startTelegramPolling();
 });

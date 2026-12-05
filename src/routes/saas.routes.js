@@ -16,7 +16,7 @@ const {
   requireActiveSubscription
 } = require("../middleware/auth");
 const { uploadReceiptPhoto } = require("../middleware/upload");
-const { notifyReceiptToTelegram, processPaymentAlertText, sendAdminMessage, getBotConfig } = require("../services/telegramAutoMatch");
+const { notifyPendingCheckoutToTelegram, notifyReceiptToTelegram, sendTestTelegramMessage, processPaymentAlertText, sendAdminMessage, getBotConfig } = require("../services/telegramAutoMatch");
 
 const router = express.Router();
 
@@ -625,6 +625,14 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
     const sub = rows[0];
     const botCfg = getBotConfig();
 
+    pool.query(`SELECT name, slug FROM restaurants WHERE id = $1`, [req.user.restaurantId])
+      .then((rRes) => notifyPendingCheckoutToTelegram({
+        subscription: sub,
+        restaurant: rRes.rows[0] || { name: "Restaurant" },
+        planName: plan.name
+      }))
+      .catch((e) => console.warn("[Telegram Checkout Notify Error]:", e.code || e.message));
+
     return ok(
       res,
       {
@@ -1077,4 +1085,17 @@ router.delete("/admin/promos/:id", authenticate, authorize("super_admin"), async
   }
 });
 
+router.post("/admin/telegram/test", authenticate, authorize("super_admin", "owner"), async (req, res) => {
+  try {
+    const result = await sendTestTelegramMessage(`${req.user.name} (${req.user.role})`);
+    if (!result.ok) {
+      return fail(res, 502, "TELEGRAM_ERROR", result.error || result.telegramResponse?.description || "Telegram sendMessage failed");
+    }
+    return ok(res, result, "Test message sent to Telegram successfully");
+  } catch (err) {
+    return fail(res, 502, "TELEGRAM_NETWORK_ERROR", `Telegram request failed: ${err.code || err.message}`);
+  }
+});
+
 module.exports = router;
+
