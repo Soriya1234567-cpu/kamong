@@ -1,6 +1,6 @@
 {
   "name": "kamong-saas-restaurant",
-  "version": "6.3.0",
+  "version": "6.4.0",
   "description": "Kamong \u2014 Production Multi-Tenant Restaurant SaaS with Real Bakong KHQR Verification, Google & Phone Customer Auth, Food Photo Uploads, About Page Builder, and Bilingual EN/KM UI",
   "main": "src/server.js",
   "scripts": {

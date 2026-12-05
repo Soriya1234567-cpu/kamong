@@ -777,7 +777,7 @@
     const items = (await request("/menu")).data || [];
     let uploadedPhotoUrl = "";
 
-    el.innerHTML = `
+    el.innerHTML = `<div data-excel-card="menu" class="bg-white rounded-3xl border border-emerald-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"><div class="flex items-center gap-2.5"><div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></div><div><div class="text-xs font-black uppercase text-emerald-700">Bulk Excel (.XLSX / .CSV)</div><div class="text-sm font-extrabold text-slate-900">Bulk Import Menu Items</div></div></div>${renderExcelToolbar("menu", "owner-menu")}</div>
       <form id="createMenuForm" class="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
         <div class="flex items-center justify-between">
           <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-extrabold text-base text-slate-900">Add New Food / Drink Item</h2>${renderExcelToolbar("menu", "owner-menu")}</div>
@@ -937,7 +937,7 @@
     const baseParam = encodeURIComponent(getOrigin());
     const { restaurantName, restaurantSlug, tables } = (await request(`/qr/tables/batch?baseUrl=${baseParam}`)).data;
 
-    el.innerHTML = `
+    el.innerHTML = `<div data-excel-card="tables" class="bg-white rounded-3xl border border-emerald-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"><div class="flex items-center gap-2.5"><div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></div><div><div class="text-xs font-black uppercase text-emerald-700">Bulk Excel (.XLSX / .CSV)</div><div class="text-sm font-extrabold text-slate-900">Bulk Import Tables & QR Codes</div></div></div>${renderExcelToolbar("tables", "owner-tables")}</div>
       <div class="flex flex-wrap items-end justify-between gap-4 bg-white rounded-3xl border border-slate-200 p-5">
         <form id="addTableForm" class="flex flex-wrap items-end gap-3">
           <div><label class="block text-xs font-bold text-slate-600 mb-1">Table Number</label><input name="tableNumber" required placeholder="e.g. T09" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
@@ -1138,7 +1138,7 @@
   // ==================== 9. INVENTORY, 10. EXPENSES, 11. RESERVATIONS, 12. STAFF ====================
   async function renderOwnerInventory(el) {
     const { items, lowStockCount } = (await request("/inventory")).data;
-    el.innerHTML = `<div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-extrabold text-slate-900">INVENTORY • Excel / CSV</span>${renderExcelToolbar("inventory", "owner-inventory")}</div>
+    el.innerHTML = `<div data-excel-card="inventory" class="bg-white rounded-3xl border border-emerald-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"><div class="flex items-center gap-2.5"><div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></div><div><div class="text-xs font-black uppercase text-emerald-700">Bulk Excel (.XLSX / .CSV)</div><div class="text-sm font-extrabold text-slate-900">Bulk Import Inventory Stock</div></div></div>${renderExcelToolbar("inventory", "owner-inventory")}</div><div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-extrabold text-slate-900">INVENTORY • Excel / CSV</span>${renderExcelToolbar("inventory", "owner-inventory")}</div>
       <form id="addInvForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
         <input name="itemName" required placeholder="Ingredient Name *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <input name="unit" required placeholder="Unit (kg, pcs)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
@@ -1155,7 +1155,7 @@
 
   async function renderOwnerExpenses(el) {
     const expenses = (await request("/expenses")).data || [], today = new Date().toISOString().slice(0, 10);
-    el.innerHTML = `<div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-extrabold text-slate-900">EXPENSES • Excel / CSV</span>${renderExcelToolbar("expenses", "owner-expenses")}</div>
+    el.innerHTML = `<div data-excel-card="expenses" class="bg-white rounded-3xl border border-emerald-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"><div class="flex items-center gap-2.5"><div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></div><div><div class="text-xs font-black uppercase text-emerald-700">Bulk Excel (.XLSX / .CSV)</div><div class="text-sm font-extrabold text-slate-900">Bulk Import Operating Expenses</div></div></div>${renderExcelToolbar("expenses", "owner-expenses")}</div><div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3"><span class="text-sm font-extrabold text-slate-900">EXPENSES • Excel / CSV</span>${renderExcelToolbar("expenses", "owner-expenses")}</div>
       <form id="addExpenseForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
         <input name="title" required placeholder="Expense Title *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
         <select name="category" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"><option value="cogs">COGS</option><option value="labor">Labor</option><option value="rent">Rent</option><option value="utility">Utility</option><option value="supplies">Supplies</option><option value="waste">Waste</option></select>
