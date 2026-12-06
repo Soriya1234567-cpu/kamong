@@ -6,7 +6,7 @@ const crypto = require("crypto");
 const { pool } = require("../config/db");
 const { ok, fail, toMoney } = require("../utils/response");
 const { JWT_SECRET, authenticateCustomer } = require("../middleware/auth");
-const { isTelegramEnabled, getBotUsername, requestCustomerTelegramOtp } = require("../services/telegramAutoMatch");
+const { isTelegramEnabled, getBotUsername, requestCustomerTelegramOtp, verifyTelegramMiniAppInitData } = require("../services/telegramAutoMatch");
 
 const router = express.Router();
 
@@ -195,6 +195,93 @@ router.get("/config", async (_req, res) => {
     telegramBotUsername,
     smsOtpEnabled: telegramOtpEnabled || isTwilioEnabled()
   });
+});
+
+// POST /api/v1/customer-auth/telegram-webapp — Cryptographically verified auto-login inside Telegram Mini App
+router.post("/telegram-webapp", async (req, res, next) => {
+  try {
+    if (!isTelegramEnabled()) {
+      return fail(res, 503, "TELEGRAM_NOT_CONFIGURED", "Telegram Bot is not configured on this server.");
+    }
+    const initData = String(req.body?.initData || req.headers["x-telegram-init-data"] || "").trim();
+    if (!initData) {
+      return fail(res, 400, "VALIDATION_ERROR", "Telegram Mini App initData is required");
+    }
+
+    let verified;
+    try {
+      verified = verifyTelegramMiniAppInitData(initData);
+    } catch (verifyErr) {
+      return fail(res, 401, "INVALID_TELEGRAM_INIT_DATA", verifyErr.message);
+    }
+
+    await pool.query(`ALTER TABLE customers ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(64)`).catch(() => {});
+
+    const tgUser = verified.user;
+    const tgId = String(tgUser.id);
+    const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ").trim()
+      || (tgUser.username ? `@${tgUser.username}` : `Telegram Guest ${tgId.slice(-4)}`);
+    const avatarUrl = String(tgUser.photo_url || "").trim();
+
+    // Check if this Telegram user already verified a phone number via Telegram OTP
+    let linkedPhone = null;
+    try {
+      const linkRes = await pool.query(
+        `SELECT phone FROM telegram_phone_links WHERE telegram_chat_id = $1 ORDER BY updated_at DESC LIMIT 1`,
+        [tgId]
+      );
+      linkedPhone = linkRes.rows[0]?.phone || null;
+    } catch (_) {}
+
+    const { rows } = await pool.query(
+      `SELECT * FROM customers
+       WHERE telegram_chat_id = $1
+          OR ($2::text IS NOT NULL AND phone = $2)
+       LIMIT 1`,
+      [tgId, linkedPhone]
+    );
+    let customer = rows[0];
+
+    if (customer) {
+      const upd = await pool.query(
+        `UPDATE customers
+         SET telegram_chat_id = COALESCE(telegram_chat_id, $1),
+             phone = COALESCE(phone, $2),
+             name = CASE WHEN name IS NULL OR name = '' OR name LIKE 'Guest %' THEN $3 ELSE name END,
+             avatar_url = CASE WHEN $4 <> '' THEN $4 ELSE avatar_url END,
+             updated_at = NOW()
+         WHERE id = $5
+         RETURNING *`,
+        [tgId, linkedPhone, fullName, avatarUrl, customer.id]
+      );
+      customer = upd.rows[0];
+    } else {
+      const ins = await pool.query(
+        `INSERT INTO customers (name, phone, telegram_chat_id, avatar_url)
+         VALUES ($1, $2, $3, $4)
+         RETURNING *`,
+        [fullName, linkedPhone, tgId, avatarUrl]
+      );
+      customer = ins.rows[0];
+    }
+
+    return ok(
+      res,
+      {
+        token: signCustomerToken(customer),
+        customer: formatCustomer(customer),
+        telegramUser: {
+          id: tgId,
+          username: tgUser.username || "",
+          firstName: tgUser.first_name || "",
+          lastName: tgUser.last_name || ""
+        }
+      },
+      "Signed in via Telegram Mini App"
+    );
+  } catch (err) {
+    return next(err);
+  }
 });
 
 // POST /api/v1/customer-auth/firebase — Verify Firebase ID Token (Google, Phone SMS OTP, or Email via Firebase Auth)

@@ -398,6 +398,7 @@
   }
 
   async function init() {
+    try { const tg = window.Telegram && window.Telegram.WebApp; if (tg && tg.initData) { tg.ready(); tg.expand(); } } catch (_) {}
     applyDomTranslations();
     bindEvents();
     await loadPlans();

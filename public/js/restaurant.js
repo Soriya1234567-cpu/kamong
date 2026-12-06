@@ -25,6 +25,7 @@
     firebaseConfirmation: null,
     firebaseRecaptcha: null,
     googleRendered: false,
+    isTelegramMiniApp: false,
     deliveryLat: null,
     deliveryLng: null,
     cart: [],
@@ -145,6 +146,19 @@
     const slot = document.getElementById("googleSignInBtnSlot"), note = document.getElementById("googleNotConfiguredNote");
     if (!slot || !note) return;
 
+    // Priority 0: Inside Telegram Mini App WebView (Google OAuth popups are blocked by Google inside WebViews)
+    if (state.isTelegramMiniApp) {
+      note.classList.add("hidden");
+      slot.innerHTML = `
+        <button type="button" id="tgMiniAppSignInBtn" class="w-full py-3 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition">
+          <i data-lucide="send" class="w-4 h-4"></i>
+          <span>Continue with Telegram</span>
+        </button>`;
+      document.getElementById("tgMiniAppSignInBtn")?.addEventListener("click", () => authenticateTelegramMiniApp(false));
+      refreshIcons();
+      return;
+    }
+
     // Priority 1: Firebase Auth Google Sign-In
     if (state.authConfig.firebaseEnabled) {
       note.classList.add("hidden");
@@ -182,6 +196,59 @@
       prefillCartCustomerFields(); updateCustomerAuthUI(); closeCustomerAuthModal();
       toast(`Signed in as ${state.customer.name}`, "success");
     } catch (err) { toast(err.message, "error"); }
+  }
+
+  function getTelegramWebApp() {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    return tg && typeof tg.initData === "string" && tg.initData.length > 0 ? tg : null;
+  }
+
+  async function authenticateTelegramMiniApp(silent = true) {
+    const tg = getTelegramWebApp();
+    if (!tg) return false;
+    try {
+      const res = await request("/customer-auth/telegram-webapp", {
+        method: "POST",
+        skipAuth: true,
+        body: { initData: tg.initData }
+      });
+      setCustomerToken(res.data.token);
+      state.customer = res.data.customer;
+      setStoredCustomer(res.data.customer);
+      prefillCartCustomerFields();
+      updateCustomerAuthUI();
+      if (!silent) {
+        closeCustomerAuthModal();
+        toast(`Signed in as ${state.customer.name}`, "success");
+      }
+      return true;
+    } catch (err) {
+      if (!silent) toast(err.message || "Telegram Mini App login failed", "error");
+      return false;
+    }
+  }
+
+  async function initTelegramMiniApp() {
+    const tg = getTelegramWebApp();
+    if (!tg) return;
+    state.isTelegramMiniApp = true;
+    try {
+      tg.ready();
+      tg.expand();
+      if (typeof tg.setHeaderColor === "function") tg.setHeaderColor("#ffffff");
+      if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor("#f8fafc");
+    } catch (_) {}
+
+    // Support start_param deep links like ?startapp=table_T01
+    const startParam = String(tg.initDataUnsafe?.start_param || "").trim();
+    if (/^table_[a-zA-Z0-9_-]+$/i.test(startParam) && !state.selectedTable) {
+      state.selectedTable = startParam.replace(/^table_/i, "").toUpperCase();
+      state.orderType = "dine_in";
+      showTableBanner(state.selectedTable);
+    }
+
+    // Auto-authenticate inside Telegram (also handles iOS WebView where localStorage can reset)
+    await authenticateTelegramMiniApp(true);
   }
 
   async function loadCustomerSession() {
@@ -902,6 +969,7 @@
     const dateInput = document.querySelector('#reservationForm input[name="reservationDate"]');
     if (dateInput) { dateInput.value = new Date(Date.now() + 86400000).toISOString().slice(0, 10); dateInput.min = new Date().toISOString().slice(0, 10); }
     bindEvents();
+    await initTelegramMiniApp();
     await Promise.all([loadAuthConfig(), loadCustomerSession()]);
     await loadRestaurantBundle();
     renderCart();

@@ -27,7 +27,7 @@ const app = express();
 app.set("trust proxy", 1);
 const PORT = process.env.PORT || 5000;
 
-app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, frameguard: false }));
 app.use(cors());
 app.use(express.json({ limit: "3mb" }));
 app.use(morgan("dev"));
@@ -112,6 +112,6 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Kamong SaaS v7.2 (Customer & Restaurant Location Map + Slip-Only Telegram Alerts) running at http://localhost:${PORT}`);
+  console.log(`Kamong SaaS v7.3 (Telegram Mini App + Auto-Login + Maps + Slip-Only Alerts) running at http://localhost:${PORT}`);
   startTelegramPolling();
 });

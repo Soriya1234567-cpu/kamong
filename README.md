@@ -1,12 +1,11 @@
-# Kamong (កម្ម៉ង់) v7.2 — Interactive Location Maps & Strict Slip-Only Telegram Alerts
+# Kamong (កម្ម៉ង់) v7.3 — Telegram Mini App + Auto-Login + Interactive Maps
 
-## What's New in v7.2
-1. **Registered Customer Profile & Map Pin (`public/restaurant.html`, `public/js/restaurant.js`):**
-   - Customers who signed in (via Google, Telegram OTP, or Phone/Password) can click their account name to edit their name, phone, street address, sangkat, delivery notes, and pin their exact spot on an interactive OpenStreetMap (Leaflet) map or use **Use My GPS**.
-   - Saved coordinates auto-fill Takeaway/Delivery checkout and provide a direct Google Maps link.
-2. **Restaurant Owner Map Location (`public/dashboard.html`, `public/js/dashboard.js`, `src/routes/saas.routes.js`):**
-   - Owners can pin their restaurant on an interactive map (or paste a Google Maps share link) under **Restaurant Settings**.
-   - Saved restaurant locations display automatically on the public **Contact** page with an interactive map and **Google Maps** directions button.
-3. **Strict Slip-Only Telegram Payment Notifications (`src/routes/saas.routes.js`, `src/routes/finance.routes.js`, `src/services/telegramAutoMatch.js`):**
-   - Removed automatic Telegram payment notifications for POS order settlements and 100% free promos.
-   - Added a strict file guard in `notifyReceiptToTelegram`: Telegram will ONLY receive a payment notification when an actual receipt slip image file has been uploaded.
+## What's New in v7.3
+1. **Telegram Mini App SDK Integration (`public/restaurant.html`, `public/index.html`, `public/dashboard.html`):**
+   - Loads `https://telegram.org/js/telegram-web-app.js`, expands cleanly to full height inside Telegram, and disables `X-Frame-Options` (`frameguard: false` in `src/server.js`) so Telegram Web works smoothly.
+2. **Cryptographic Telegram Mini App Auto-Login (`POST /api/v1/customer-auth/telegram-webapp`):**
+   - Verifies signed `window.Telegram.WebApp.initData` server-side using HMAC-SHA256 (`WebAppData` + `TELEGRAM_BOT_TOKEN`), constant-time comparison (`crypto.timingSafeEqual`), and 24-hour `auth_date` freshness check.
+   - Automatically signs Telegram customers into Kamong without requiring Google Sign-In popups or manual OTP, and links with any previously verified Telegram phone number.
+3. **Automatic Bot Menu Button & `/start` Launcher (`src/services/telegramAutoMatch.js`):**
+   - Automatically calls Telegram `setChatMenuButton` at startup using `TELEGRAM_MINI_APP_URL` (defaults to `https://kamong-app.duckdns.org/r/mekong-flame-kitchen`) and attaches an inline **Order Now — Open Mini App** button to `/start`.
+4. **Includes all v7.2 features:** Customer & Restaurant interactive OpenStreetMap (Leaflet) location pickers, strict slip-only Telegram payment alerts, free Telegram Bot 6-digit OTP, Firebase Google Auth, and bulk-select/delete dashboard tools.

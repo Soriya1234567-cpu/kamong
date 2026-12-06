@@ -1,4 +1,5 @@
 (() => {
+  try { const tg = window.Telegram && window.Telegram.WebApp; if (tg && tg.initData) { tg.ready(); tg.expand(); } } catch (_) {}
   const {
     request, upload, getToken, setToken, setStoredUser, clearSession,
     money, khr, escapeHtml, toast, formatTimeAgo

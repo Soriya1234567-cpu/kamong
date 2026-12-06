@@ -23,6 +23,100 @@ function isTelegramEnabled() {
   return Boolean(getBotConfig().token);
 }
 
+function getMiniAppUrl() {
+  const raw = String(
+    process.env.TELEGRAM_MINI_APP_URL ||
+      process.env.PUBLIC_BASE_URL ||
+      "https://kamong-app.duckdns.org/r/mekong-flame-kitchen"
+  ).trim();
+  return /^https:\/\//i.test(raw) ? raw : "";
+}
+
+/**
+ * Cryptographically verify Telegram Mini App window.Telegram.WebApp.initData
+ * using HMAC-SHA256 ("WebAppData" + botToken), constant-time comparison, and auth_date freshness.
+ */
+function verifyTelegramMiniAppInitData(initData, maxAgeSeconds = 86400) {
+  const { token } = getBotConfig();
+  if (!token) {
+    throw new Error("Telegram Bot is not configured on this server (missing TELEGRAM_BOT_TOKEN).");
+  }
+  const raw = String(initData || "").trim();
+  if (!raw) {
+    throw new Error("Missing Telegram Mini App initData.");
+  }
+
+  const params = new URLSearchParams(raw);
+  const receivedHash = String(params.get("hash") || "").trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(receivedHash)) {
+    throw new Error("Invalid Telegram initData signature format.");
+  }
+
+  const pairs = [];
+  for (const [k, v] of params.entries()) {
+    if (k !== "hash") pairs.push([k, v]);
+  }
+  pairs.sort(([a], [b]) => a.localeCompare(b));
+  const dataCheckString = pairs.map(([k, v]) => `${k}=${v}`).join("\n");
+
+  const secretKey = crypto.createHmac("sha256", "WebAppData").update(token).digest();
+  const computedHash = crypto.createHmac("sha256", secretKey).update(dataCheckString).digest("hex");
+
+  const aBuf = Buffer.from(computedHash, "hex");
+  const bBuf = Buffer.from(receivedHash, "hex");
+  if (aBuf.length !== bBuf.length || !crypto.timingSafeEqual(aBuf, bBuf)) {
+    throw new Error("Telegram Mini App signature verification failed.");
+  }
+
+  const authDate = Number(params.get("auth_date") || 0);
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(authDate) || authDate <= 0 || (maxAgeSeconds > 0 && nowSec - authDate > maxAgeSeconds)) {
+    throw new Error("Telegram Mini App session expired. Please reopen the Mini App.");
+  }
+
+  let user = null;
+  const userStr = params.get("user");
+  if (userStr) {
+    try {
+      user = JSON.parse(userStr);
+    } catch {
+      throw new Error("Invalid Telegram user payload.");
+    }
+  }
+  if (!user || !user.id) {
+    throw new Error("Telegram user info not present in initData.");
+  }
+
+  return {
+    user,
+    authDate,
+    queryId: params.get("query_id") || "",
+    startParam: params.get("start_param") || ""
+  };
+}
+
+async function syncTelegramMenuButton() {
+  const miniAppUrl = getMiniAppUrl();
+  if (!isTelegramEnabled() || !miniAppUrl) return false;
+  const buttonText = String(process.env.TELEGRAM_MINI_APP_BUTTON_TEXT || "Order Food").trim().slice(0, 24) || "Order Food";
+  try {
+    const resp = await tgApi("setChatMenuButton", {
+      menu_button: {
+        type: "web_app",
+        text: buttonText,
+        web_app: { url: miniAppUrl }
+      }
+    });
+    if (resp && resp.ok) {
+      console.log(`Telegram Mini App menu button synced -> ${miniAppUrl}`);
+      return true;
+    }
+  } catch (err) {
+    console.warn("[Telegram Mini App] setChatMenuButton warning:", err.code || err.message);
+  }
+  return false;
+}
+
 function escapeTg(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -730,14 +824,29 @@ async function handleTelegramUpdate(update) {
     return;
   }
 
-  // 5. Plain /start command
+  // 5. Plain /start command (includes instant Telegram Mini App launch button)
   if (text === "/start") {
     const isAdminOrChannel = [adminChatId, channelId].filter(Boolean).includes(chatId);
+    const miniAppUrl = getMiniAppUrl();
+    const miniAppMarkup = miniAppUrl && isPrivateChat
+      ? {
+          inline_keyboard: [[{ text: "Order Now — Open Mini App", web_app: { url: miniAppUrl } }]]
+        }
+      : undefined;
+
     if (isAdminOrChannel || !isPrivateChat) {
       await tgApi("sendMessage", {
         chat_id: chatId,
-        text: `Kamong Payment & OTP Bot is connected.\nChat / Channel ID: <code>${chatId}</code>`,
-        parse_mode: "HTML"
+        text: `Kamong Payment, OTP & Mini App Bot is connected.\nChat / Channel ID: <code>${chatId}</code>${miniAppUrl ? `\nMini App: ${escapeTg(miniAppUrl)}` : ""}`,
+        parse_mode: "HTML",
+        ...(miniAppMarkup ? { reply_markup: miniAppMarkup } : {})
+      });
+    } else if (miniAppMarkup) {
+      await tgApi("sendMessage", {
+        chat_id: chatId,
+        text: `<b>Welcome to Kamong (កម្ម៉ង់)!</b>\nTap <b>Order Now — Open Mini App</b> below to browse the menu and order directly inside Telegram.`,
+        parse_mode: "HTML",
+        reply_markup: miniAppMarkup
       });
     } else {
       await tgApi("sendMessage", {
@@ -777,6 +886,7 @@ function startTelegramPolling() {
   getBotUsername().then((u) => {
     if (u) console.log(`Telegram Bot username resolved: @${u}`);
   });
+  syncTelegramMenuButton().catch(() => {});
 
   const pollLoop = async () => {
     while (pollingRunning) {
@@ -808,6 +918,9 @@ module.exports = {
   getBotConfig,
   isTelegramEnabled,
   getBotUsername,
+  getMiniAppUrl,
+  verifyTelegramMiniAppInitData,
+  syncTelegramMenuButton,
   sendAdminMessage,
   sendCustomerTelegramOtp,
   requestCustomerTelegramOtp,
