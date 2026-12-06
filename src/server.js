@@ -112,6 +112,6 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Kamong SaaS v7.0 (Firebase Auth + Receipt-Only Telegram + Responsive Pricing Modal) running at http://localhost:${PORT}`);
+  console.log(`Kamong SaaS v7.1 (Free Telegram Bot OTP + Firebase Google Auth) running at http://localhost:${PORT}`);
   startTelegramPolling();
 });

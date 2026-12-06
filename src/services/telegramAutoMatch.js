@@ -2,10 +2,14 @@ const fs = require("fs");
 const path = require("path");
 const https = require("https");
 const crypto = require("crypto");
+const bcrypt = require("bcryptjs");
 const { pool, withTransaction } = require("../config/db");
 const { toMoney } = require("../utils/response");
 
 const UPLOAD_ROOT = path.join(__dirname, "..", "..", "public");
+
+let cachedBotUsername = String(process.env.TELEGRAM_BOT_USERNAME || "").replace(/^@/, "").trim();
+let otpTablesEnsured = false;
 
 function getBotConfig() {
   return {
@@ -24,6 +28,48 @@ function escapeTg(str) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+function normalizePhoneE164(raw) {
+  if (!raw) return "";
+  let cleaned = String(raw).replace(/[\s().-]+/g, "").trim();
+  if (!cleaned) return "";
+  if (cleaned.startsWith("00")) cleaned = "+" + cleaned.slice(2);
+  if (cleaned.startsWith("0") && cleaned.length >= 8 && cleaned.length <= 10) {
+    cleaned = "+855" + cleaned.slice(1);
+  } else if (/^855[0-9]{7,9}$/.test(cleaned)) {
+    cleaned = "+" + cleaned;
+  } else if (/^[1-9][0-9]{7,14}$/.test(cleaned)) {
+    cleaned = "+" + cleaned;
+  }
+  return cleaned;
+}
+
+async function ensureTelegramOtpTables() {
+  if (otpTablesEnsured) return;
+  try {
+    await pool.query(`ALTER TABLE customers ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(64)`);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS telegram_phone_links (
+        phone VARCHAR(40) PRIMARY KEY,
+        telegram_chat_id VARCHAR(64) NOT NULL,
+        telegram_username VARCHAR(120) DEFAULT '',
+        first_name VARCHAR(120) DEFAULT '',
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS telegram_otp_sessions (
+        token VARCHAR(40) PRIMARY KEY,
+        phone VARCHAR(40) NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    otpTablesEnsured = true;
+  } catch (err) {
+    console.warn("[Telegram OTP] ensureTelegramOtpTables warning:", err.message);
+  }
 }
 
 function tgHttpsRequest(methodPath, { method = "POST", headers = {}, bodyBuffer = null, timeoutMs = 15000 } = {}) {
@@ -84,6 +130,21 @@ async function tgApi(method, payload = {}, timeoutMs = 15000) {
   });
 }
 
+async function getBotUsername() {
+  if (cachedBotUsername) return cachedBotUsername;
+  if (!isTelegramEnabled()) return "";
+  try {
+    const me = await tgApi("getMe", {}, 10000);
+    if (me && me.ok && me.result && me.result.username) {
+      cachedBotUsername = String(me.result.username).trim();
+      return cachedBotUsername;
+    }
+  } catch (err) {
+    console.warn("[Telegram] getMe failed:", err.code || err.message);
+  }
+  return "";
+}
+
 async function tgSendPhotoBuffer({ chatId, caption, replyMarkup, fileBuffer, filename }) {
   const { token } = getBotConfig();
   if (!token) return null;
@@ -123,6 +184,106 @@ async function sendAdminMessage(text, extra = {}) {
     parse_mode: "HTML",
     ...extra
   });
+}
+
+/**
+ * Generate a 6-digit OTP for a verified phone number, store hashed in customer_otps,
+ * and send it directly to the customer's Telegram chat.
+ */
+async function sendCustomerTelegramOtp(normPhone, chatId) {
+  await ensureTelegramOtpTables();
+  const code = String(crypto.randomInt(100000, 999999));
+  const codeHash = await bcrypt.hash(code, 10);
+
+  await pool.query(`DELETE FROM customer_otps WHERE phone = $1`, [normPhone]);
+  await pool.query(
+    `INSERT INTO customer_otps (phone, code_hash, expires_at)
+     VALUES ($1, $2, NOW() + INTERVAL '5 minutes')`,
+    [normPhone, codeHash]
+  );
+
+  const lines = [
+    `<b>Kamong Verification Code</b>`,
+    `Code: <code>${code}</code>`,
+    `Phone: <code>${escapeTg(normPhone)}</code>`,
+    `Valid for 5 minutes. Return to Kamong and enter this 6-digit code to sign in.`
+  ];
+
+  const resp = await tgApi("sendMessage", {
+    chat_id: String(chatId),
+    text: lines.join("\n"),
+    parse_mode: "HTML",
+    reply_markup: { remove_keyboard: true }
+  });
+
+  return { ok: Boolean(resp && resp.ok), telegramResponse: resp };
+}
+
+/**
+ * Request a Telegram OTP for a phone number:
+ * - If phone is already linked to a Telegram chat, sends the 6-digit code immediately.
+ * - Otherwise creates a one-time deep link so the customer shares their Telegram contact once.
+ */
+async function requestCustomerTelegramOtp(rawPhone) {
+  if (!isTelegramEnabled()) {
+    throw new Error("Telegram Bot is not configured on this server (missing TELEGRAM_BOT_TOKEN).");
+  }
+  await ensureTelegramOtpTables();
+  const normPhone = normalizePhoneE164(rawPhone);
+  if (!normPhone || normPhone.length < 10) {
+    const err = new Error("Please enter a valid mobile phone number (e.g. 012 345 678)");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // Check if this phone number is already linked to a Telegram chat ID
+  let chatId = "";
+  const linkRes = await pool.query(`SELECT telegram_chat_id FROM telegram_phone_links WHERE phone = $1 LIMIT 1`, [normPhone]);
+  if (linkRes.rows[0]?.telegram_chat_id) {
+    chatId = String(linkRes.rows[0].telegram_chat_id);
+  } else {
+    const custRes = await pool.query(`SELECT telegram_chat_id FROM customers WHERE phone = $1 AND telegram_chat_id IS NOT NULL LIMIT 1`, [normPhone]);
+    if (custRes.rows[0]?.telegram_chat_id) {
+      chatId = String(custRes.rows[0].telegram_chat_id);
+    }
+  }
+
+  const botUsername = await getBotUsername();
+
+  if (chatId) {
+    const sent = await sendCustomerTelegramOtp(normPhone, chatId);
+    if (sent.ok) {
+      return {
+        phone: normPhone,
+        channel: "telegram",
+        needsTelegramLink: false,
+        botUsername,
+        botLink: botUsername ? `https://t.me/${botUsername}` : "",
+        expiresInSec: 300
+      };
+    }
+    // If customer previously blocked the bot or chat became invalid, fall through to re-link
+  }
+
+  if (!botUsername) {
+    throw new Error("Could not resolve Telegram Bot username. Check TELEGRAM_BOT_TOKEN in .env.");
+  }
+
+  const token = crypto.randomBytes(8).toString("hex");
+  await pool.query(`DELETE FROM telegram_otp_sessions WHERE expires_at < NOW() OR phone = $1`, [normPhone]);
+  await pool.query(
+    `INSERT INTO telegram_otp_sessions (token, phone, expires_at) VALUES ($1, $2, NOW() + INTERVAL '10 minutes')`,
+    [token, normPhone]
+  );
+
+  return {
+    phone: normPhone,
+    channel: "telegram",
+    needsTelegramLink: true,
+    botUsername,
+    botLink: `https://t.me/${botUsername}?start=otp_${token}`,
+    expiresInSec: 600
+  };
 }
 
 async function notifyPendingCheckoutToTelegram({ subscription, restaurant, planName }) {
@@ -239,10 +400,7 @@ async function sendTestTelegramMessage(triggeredBy = "Admin") {
   }
   const resp = await tgApi("sendMessage", {
     chat_id: target,
-    text: `<b>Kamong Telegram Bot Connected</b>
-IPv4 delivery verified.
-Triggered by: ${escapeTg(triggeredBy)}
-Time: ${new Date().toISOString()}`,
+    text: `<b>Kamong Telegram Bot Connected</b>\nIPv4 delivery verified.\nTriggered by: ${escapeTg(triggeredBy)}\nTime: ${new Date().toISOString()}`,
     parse_mode: "HTML"
   });
   return { ok: Boolean(resp && resp.ok), targetChatId: target, telegramResponse: resp };
@@ -422,6 +580,7 @@ async function processPaymentAlertText(rawText, sourceLabel = "telegram_auto_mat
 async function handleTelegramUpdate(update) {
   const { adminChatId, channelId } = getBotConfig();
 
+  // 1. Admin 1-Tap Approve / Reject callback buttons
   if (update.callback_query) {
     const cq = update.callback_query;
     const fromId = String(cq.from?.id || "");
@@ -438,10 +597,7 @@ async function handleTelegramUpdate(update) {
       if (result.activated) {
         const s = result.sub;
         await tgApi("answerCallbackQuery", { callback_query_id: cq.id, text: "Approved and activated!" });
-        await sendAdminMessage(`<b>Approved & Activated</b>
-Restaurant: <b>${escapeTg(s.restaurant_name)}</b>
-Plan: <b>${escapeTg(s.plan_name)}</b>
-Live URL: /r/${escapeTg(s.restaurant_slug)}`);
+        await sendAdminMessage(`<b>Approved & Activated</b>\nRestaurant: <b>${escapeTg(s.restaurant_name)}</b>\nPlan: <b>${escapeTg(s.plan_name)}</b>\nLive URL: /r/${escapeTg(s.restaurant_slug)}`);
       } else {
         await tgApi("answerCallbackQuery", { callback_query_id: cq.id, text: result.reason || "Already active" });
       }
@@ -464,19 +620,130 @@ Live URL: /r/${escapeTg(s.restaurant_slug)}`);
   if (!msg) return;
 
   const chatId = String(msg.chat?.id || "");
+  const isPrivateChat = msg.chat?.type === "private";
+
+  // 2. Customer shared their verified Telegram Contact (Phone Number) for Free 6-Digit OTP!
+  if (isPrivateChat && msg.contact) {
+    const contactUserId = msg.contact.user_id ? String(msg.contact.user_id) : "";
+    const senderId = msg.from?.id ? String(msg.from.id) : "";
+    if (!contactUserId || contactUserId !== senderId) {
+      await tgApi("sendMessage", {
+        chat_id: chatId,
+        text: "Please tap the <b>Share My Phone Number</b> button below to share your own phone number (forwarded contacts cannot be verified).",
+        parse_mode: "HTML"
+      });
+      return;
+    }
+
+    const normPhone = normalizePhoneE164(msg.contact.phone_number);
+    if (!normPhone || normPhone.length < 10) {
+      await tgApi("sendMessage", {
+        chat_id: chatId,
+        text: "Could not read a valid phone number from your Telegram contact.",
+        parse_mode: "HTML"
+      });
+      return;
+    }
+
+    await ensureTelegramOtpTables();
+    const firstName = String(msg.contact.first_name || msg.from?.first_name || "").trim();
+    const tgUsername = String(msg.from?.username || "").trim();
+
+    await pool.query(
+      `INSERT INTO telegram_phone_links (phone, telegram_chat_id, telegram_username, first_name, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT (phone) DO UPDATE SET
+         telegram_chat_id = EXCLUDED.telegram_chat_id,
+         telegram_username = EXCLUDED.telegram_username,
+         first_name = EXCLUDED.first_name,
+         updated_at = NOW()`,
+      [normPhone, chatId, tgUsername, firstName]
+    );
+    await pool.query(`UPDATE customers SET telegram_chat_id = $1, updated_at = NOW() WHERE phone = $2`, [chatId, normPhone]);
+    await pool.query(`DELETE FROM telegram_otp_sessions WHERE phone = $1`, [normPhone]);
+
+    await sendCustomerTelegramOtp(normPhone, chatId);
+    console.log(`[Telegram OTP] Linked & sent 6-digit code to ${normPhone} (chat ${chatId})`);
+    return;
+  }
+
   const text = String(msg.text || msg.caption || "").trim();
   if (!text) return;
 
-  if (text === "/id" || text === "/start") {
+  // 3. Customer deep-link /start otp_<token>
+  if (isPrivateChat && /^\/start\s+otp_[a-zA-Z0-9_-]+/.test(text)) {
+    const token = text.split(/\s+/)[1].replace(/^otp_/, "").trim();
+    await ensureTelegramOtpTables();
+    const sessRes = await pool.query(
+      `SELECT phone FROM telegram_otp_sessions WHERE token = $1 AND expires_at > NOW() LIMIT 1`,
+      [token]
+    );
+    const requestedPhone = sessRes.rows[0]?.phone || "";
+
+    // If this chat already verified the requested phone, send the 6-digit code immediately
+    if (requestedPhone) {
+      const existingLink = await pool.query(
+        `SELECT phone FROM telegram_phone_links WHERE phone = $1 AND telegram_chat_id = $2 LIMIT 1`,
+        [requestedPhone, chatId]
+      );
+      if (existingLink.rows[0]) {
+        await sendCustomerTelegramOtp(requestedPhone, chatId);
+        return;
+      }
+    }
+
     await tgApi("sendMessage", {
       chat_id: chatId,
-      text: `Kamong Payment Bot is connected.
-Chat / Channel ID: <code>${chatId}</code>`,
+      text: [
+        `<b>Kamong Phone Verification</b>`,
+        requestedPhone ? `Requested number: <code>${escapeTg(requestedPhone)}</code>` : "",
+        `Tap the button below once to share your Telegram phone number and receive your free 6-digit verification code.`
+      ].filter(Boolean).join("\n"),
+      parse_mode: "HTML",
+      reply_markup: {
+        keyboard: [[{ text: "Share My Phone Number", request_contact: true }]],
+        one_time_keyboard: true,
+        resize_keyboard: true
+      }
+    });
+    return;
+  }
+
+  // 4. /id command (always shows Chat / Channel ID for Admin setup)
+  if (text === "/id") {
+    await tgApi("sendMessage", {
+      chat_id: chatId,
+      text: `Kamong Bot is connected.\nChat / Channel ID: <code>${chatId}</code>`,
       parse_mode: "HTML"
     });
     return;
   }
 
+  // 5. Plain /start command
+  if (text === "/start") {
+    const isAdminOrChannel = [adminChatId, channelId].filter(Boolean).includes(chatId);
+    if (isAdminOrChannel || !isPrivateChat) {
+      await tgApi("sendMessage", {
+        chat_id: chatId,
+        text: `Kamong Payment & OTP Bot is connected.\nChat / Channel ID: <code>${chatId}</code>`,
+        parse_mode: "HTML"
+      });
+    } else {
+      await tgApi("sendMessage", {
+        chat_id: chatId,
+        text: `<b>Welcome to Kamong (កម្ម៉ង់)!</b>\nTap the button below to verify your phone number and get a 6-digit login code.`,
+        parse_mode: "HTML",
+        reply_markup: {
+          keyboard: [[{ text: "Share My Phone Number", request_contact: true }]],
+          one_time_keyboard: true,
+          resize_keyboard: true
+        }
+      });
+    }
+    return;
+  }
+
+  // 6. Payment alert auto-match (only from designated admin chat or payment channel)
   const allowedChats = [channelId, adminChatId].filter(Boolean);
   if (allowedChats.length > 0 && !allowedChats.includes(chatId)) {
     return;
@@ -495,7 +762,10 @@ function startTelegramPolling() {
   const { token } = getBotConfig();
   if (!token || pollingRunning) return;
   pollingRunning = true;
-  console.log("Telegram Auto-Match Bot polling started (IPv4 forced).");
+  console.log("Telegram Payment & Customer OTP Bot polling started (IPv4 forced).");
+  getBotUsername().then((u) => {
+    if (u) console.log(`Telegram Bot username resolved: @${u}`);
+  });
 
   const pollLoop = async () => {
     while (pollingRunning) {
@@ -526,7 +796,10 @@ function startTelegramPolling() {
 module.exports = {
   getBotConfig,
   isTelegramEnabled,
+  getBotUsername,
   sendAdminMessage,
+  sendCustomerTelegramOtp,
+  requestCustomerTelegramOtp,
   notifyPendingCheckoutToTelegram,
   notifyReceiptToTelegram,
   notifyOrderPaymentToTelegram,

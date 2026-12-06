@@ -451,7 +451,7 @@
       <div class="relative flex items-center justify-center"><div class="border-t border-slate-200 w-full"></div><span class="bg-white px-3 text-[11px] font-bold text-slate-400 uppercase shrink-0" data-i18n="cauth_divider">Mobile Phone or Email</span><div class="border-t border-slate-200 w-full"></div></div>
       <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl text-xs font-extrabold">
         <button type="button" id="custTabLogin" data-i18n="cauth_tab_login" class="py-2 rounded-lg bg-white text-slate-900 shadow-sm">Phone / Email</button>
-        <button type="button" id="custTabOtp" data-i18n="cauth_tab_otp" class="py-2 rounded-lg text-slate-500">SMS OTP</button>
+        <button type="button" id="custTabOtp" data-i18n="cauth_tab_otp" class="py-2 rounded-lg text-slate-500">Telegram OTP</button>
         <button type="button" id="custTabRegister" data-i18n="cauth_tab_register" class="py-2 rounded-lg text-slate-500">Register</button>
       </div>
       <form id="custLoginForm" class="space-y-3">
@@ -460,15 +460,39 @@
         <button type="submit" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2"><i data-lucide="log-in" class="w-4 h-4"></i><span data-i18n="cauth_btn_signin">Sign In</span></button>
       </form>
       <div id="custOtpBox" class="hidden space-y-3">
-        <div id="otpNotConfiguredBanner" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">Twilio SMS is not configured on this server. Use Phone / Email or Register instead.</div>
-        <div id="firebaseRecaptchaContainer"></div>
+        <div id="otpNotConfiguredBanner" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">Telegram OTP is not configured on this server (missing TELEGRAM_BOT_TOKEN). Use Google or Phone / Email instead.</div>
         <form id="custOtpRequestForm" class="space-y-3">
-          <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="lbl_phone">Phone Number *</label><input name="phone" id="otpPhoneInput" required placeholder="012 345 678" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-          <button type="submit" class="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2"><i data-lucide="smartphone" class="w-4 h-4"></i><span data-i18n="cauth_btn_send_otp">Send 6-Digit SMS Code</span></button>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="lbl_phone">Phone Number *</label>
+            <input name="phone" id="otpPhoneInput" required placeholder="012 345 678" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <button type="submit" class="w-full py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            <span data-i18n="cauth_btn_send_otp">Send 6-Digit Telegram Code</span>
+          </button>
         </form>
+
+        <!-- Shown on first-time phone link so customer shares Telegram contact once -->
+        <div id="telegramBotLinkBox" class="hidden rounded-2xl bg-sky-50 border border-sky-200 p-3.5 space-y-2.5 text-xs text-sky-950">
+          <div class="font-extrabold flex items-center gap-1.5 text-sky-900">
+            <i data-lucide="send" class="w-4 h-4 text-sky-600 shrink-0"></i>
+            <span>One-Time Telegram Verification</span>
+          </div>
+          <ol class="list-decimal list-inside space-y-1 text-[11px] text-sky-900/90 leading-relaxed">
+            <li>Tap <strong>Open Kamong Telegram Bot</strong> below and press <strong>Start</strong>.</li>
+            <li>Tap <strong>Share My Phone Number</strong> inside Telegram to receive your 6-digit code.</li>
+            <li>Return here and enter the 6-digit code below.</li>
+          </ol>
+          <a id="telegramBotDeepLinkBtn" href="#" target="_blank" rel="noopener" class="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-sm transition">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+            <span>Open Kamong Telegram Bot</span>
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+          </a>
+        </div>
+
         <form id="custOtpVerifyForm" class="hidden space-y-3 border-t border-slate-100 pt-3">
-          <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="lbl_full_name">Full Name</label><input name="name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">OTP Code *</label><input name="code" required maxlength="6" placeholder="123456" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono text-center font-bold" /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="lbl_full_name">Full Name (optional)</label><input name="name" placeholder="Your name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+          <div><label class="block text-xs font-bold text-slate-600 mb-1">6-Digit Telegram Code *</label><input name="code" required maxlength="6" inputmode="numeric" placeholder="123456" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono text-center tracking-widest font-bold" /></div>
           <button type="submit" data-i18n="cauth_btn_verify_otp" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm">Verify & Sign In</button>
         </form>
       </div>

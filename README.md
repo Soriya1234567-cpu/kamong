@@ -1,7 +1,8 @@
-# Kamong (កម្ម៉ង់) v7.0 — Firebase Customer Login, Receipt-Only Telegram & Responsive Pricing Modal
+# Kamong (កម្ម៉ង់) v7.1 — Free 6-Digit Telegram Bot Customer OTP + Firebase Google Auth
 
-## What's Fixed in v7.0
-1. **Receipt-Only Telegram Notifications:** Removed premature Telegram checkout notifications from `POST /api/v1/subscriptions/initiate` so Telegram only notifies when an owner actually uploads a payment receipt slip (or activates a 100% free promo / auto-matched bank alert).
-2. **Bakong Open API Strictly Optional:** Leaving `BAKONG_API_TOKEN` empty disables Bakong API calls cleanly; if configured, errors never interrupt checkout or status polling.
-3. **Pricing Subscription Modal Fixed (`/#pricing`):** Rebuilt `#onboardingModal` with a sticky header, internal scrolling (`max-h-[92vh]`), explicit **Cancel** buttons on Step 1 & Step 2, backdrop-click close, and `Escape` key support.
-4. **Firebase Customer Authentication:** Added zero-dependency RS256 Firebase ID token verification (`POST /api/v1/customer-auth/firebase`) plus Firebase Google Sign-In and Firebase Phone SMS OTP in `public/restaurant.html` & `public/js/restaurant.js` (configured via 4 `FIREBASE_*` keys in `.env`).
+## What's New in v7.1
+1. **Free 6-Digit Customer OTP via Kamong Telegram Bot:** Replaces paid Firebase Phone SMS OTP with your existing `TELEGRAM_BOT_TOKEN` (zero billing card required).
+   - First-time customers tap **Open Kamong Telegram Bot** -> **Start** -> **Share My Phone Number** (verified Telegram Contact, spoof-protected) to receive a 6-digit login code valid for 5 minutes.
+   - Returning customers receive their 6-digit code in Telegram instantly with 1 click on **Send 6-Digit Telegram Code**.
+2. **Firebase Google Sign-In Preserved:** **Continue with Google** still runs on Firebase's free Spark plan alongside **Phone / Email + Password**.
+3. **Zero Extra `.env` Setup Required:** Automatically detects your bot's `@username` via Telegram `getMe` and auto-creates `telegram_phone_links` and `telegram_otp_sessions` tables in PostgreSQL.

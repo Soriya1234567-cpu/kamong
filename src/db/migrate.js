@@ -39,6 +39,20 @@ async function migrate() {
     `);
     await client.query(`
       ALTER TABLE customers ADD COLUMN IF NOT EXISTS firebase_uid VARCHAR(128) UNIQUE;
+      ALTER TABLE customers ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(64);
+      CREATE TABLE IF NOT EXISTS telegram_phone_links (
+        phone VARCHAR(40) PRIMARY KEY,
+        telegram_chat_id VARCHAR(64) NOT NULL,
+        telegram_username VARCHAR(120) DEFAULT '',
+        first_name VARCHAR(120) DEFAULT '',
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS telegram_otp_sessions (
+        token VARCHAR(40) PRIMARY KEY,
+        phone VARCHAR(40) NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
     `);
     await client.query(`
       ALTER TABLE customers ALTER COLUMN email DROP NOT NULL;

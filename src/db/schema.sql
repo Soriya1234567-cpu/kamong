@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS customers (
     phone VARCHAR(40) UNIQUE,
     google_id VARCHAR(120) UNIQUE,
     firebase_uid VARCHAR(128) UNIQUE,
+    telegram_chat_id VARCHAR(64),
     avatar_url TEXT,
     password_hash TEXT,
     address TEXT DEFAULT '',
@@ -119,6 +120,22 @@ CREATE TABLE IF NOT EXISTS customer_otps (
     code_hash TEXT NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
     attempts INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 6b. Customer Telegram Bot Phone Links & OTP Sessions (Free 6-Digit Telegram OTP)
+CREATE TABLE IF NOT EXISTS telegram_phone_links (
+    phone VARCHAR(40) PRIMARY KEY,
+    telegram_chat_id VARCHAR(64) NOT NULL,
+    telegram_username VARCHAR(120) DEFAULT '',
+    first_name VARCHAR(120) DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS telegram_otp_sessions (
+    token VARCHAR(40) PRIMARY KEY,
+    phone VARCHAR(40) NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

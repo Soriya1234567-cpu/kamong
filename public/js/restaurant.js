@@ -20,7 +20,7 @@
     fulfillmentType: "pickup",
     selectedTable: "",
     customer: null,
-    authConfig: { firebaseEnabled: false, firebaseConfig: null, googleClientId: "", googleEnabled: false, smsOtpEnabled: false },
+    authConfig: { firebaseEnabled: false, firebaseConfig: null, googleClientId: "", googleEnabled: false, telegramOtpEnabled: false, telegramBotUsername: "", smsOtpEnabled: false },
     firebaseReady: false,
     firebaseConfirmation: null,
     firebaseRecaptcha: null,
@@ -662,38 +662,46 @@
     });
     document.getElementById("custOtpRequestForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const btn = e.target.querySelector('button[type="submit"]');
       const rawPhone = document.getElementById("otpPhoneInput").value.trim();
-      if (state.authConfig.firebaseEnabled && ensureFirebaseInitialized()) {
-        const phoneE164 = normalizeClientPhone(rawPhone);
-        if (!phoneE164 || phoneE164.length < 10) return toast("Enter a valid phone number (e.g. 012 345 678)", "warning");
-        try {
-          if (!state.firebaseRecaptcha) {
-            state.firebaseRecaptcha = new window.firebase.auth.RecaptchaVerifier("firebaseRecaptchaContainer", { size: "invisible" });
-          }
-          state.firebaseConfirmation = await window.firebase.auth().signInWithPhoneNumber(phoneE164, state.firebaseRecaptcha);
-          toast(`SMS code sent to ${phoneE164}`, "success");
-          document.getElementById("custOtpVerifyForm").classList.remove("hidden");
-        } catch (err) {
-          if (state.firebaseRecaptcha) { try { state.firebaseRecaptcha.clear(); } catch (_) {} state.firebaseRecaptcha = null; }
-          toast(err.message || "Failed to send Firebase SMS OTP", "error");
+      if (!rawPhone) return toast("Enter your mobile phone number", "warning");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await request("/customer-auth/otp/request", { method: "POST", skipAuth: true, body: { phone: rawPhone } });
+        const data = res.data || {};
+        const linkBox = document.getElementById("telegramBotLinkBox");
+        const linkBtn = document.getElementById("telegramBotDeepLinkBtn");
+        if (data.needsTelegramLink && data.botLink && linkBox && linkBtn) {
+          linkBtn.href = data.botLink;
+          linkBox.classList.remove("hidden");
+        } else if (linkBox) {
+          linkBox.classList.add("hidden");
         }
-        return;
+        document.getElementById("custOtpVerifyForm")?.classList.remove("hidden");
+        toast(res.message || "Verification code sent to Telegram", "success");
+        refreshIcons();
+      } catch (err) {
+        toast(err.message, "error");
+      } finally {
+        if (btn) btn.disabled = false;
       }
-      try { const res = await request("/customer-auth/otp/request", { method: "POST", skipAuth: true, body: { phone: rawPhone } }); toast(res.message, "success"); document.getElementById("custOtpVerifyForm").classList.remove("hidden"); } catch (err) { toast(err.message, "error"); }
     });
     document.getElementById("custOtpVerifyForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = Object.fromEntries(new FormData(e.target).entries());
-      if (state.authConfig.firebaseEnabled && state.firebaseConfirmation) {
-        try {
-          const cred = await state.firebaseConfirmation.confirm(String(fd.code || "").trim());
-          state.firebaseConfirmation = null;
-          await completeFirebaseLogin(cred.user, fd.name || "");
-        } catch (err) { toast(err.message || "Invalid SMS verification code", "error"); }
-        return;
-      }
       fd.phone = document.getElementById("otpPhoneInput").value.trim();
-      try { const res = await request("/customer-auth/otp/verify", { method: "POST", skipAuth: true, body: fd }); setCustomerToken(res.data.token); state.customer = res.data.customer; setStoredCustomer(res.data.customer); prefillCartCustomerFields(); updateCustomerAuthUI(); closeCustomerAuthModal(); toast(`Welcome, ${state.customer.name}`, "success"); } catch (err) { toast(err.message, "error"); }
+      try {
+        const res = await request("/customer-auth/otp/verify", { method: "POST", skipAuth: true, body: fd });
+        setCustomerToken(res.data.token);
+        state.customer = res.data.customer;
+        setStoredCustomer(res.data.customer);
+        prefillCartCustomerFields();
+        updateCustomerAuthUI();
+        closeCustomerAuthModal();
+        toast(`Welcome, ${state.customer.name}`, "success");
+      } catch (err) {
+        toast(err.message, "error");
+      }
     });
     document.getElementById("regUseGpsBtn")?.addEventListener("click", () => requestGpsLocation((lat, lng) => { document.getElementById("regLatInput").value = lat; document.getElementById("regLngInput").value = lng; }));
     document.getElementById("custRegisterForm")?.addEventListener("submit", async (e) => {

@@ -6,6 +6,7 @@ const crypto = require("crypto");
 const { pool } = require("../config/db");
 const { ok, fail, toMoney } = require("../utils/response");
 const { JWT_SECRET, authenticateCustomer } = require("../middleware/auth");
+const { isTelegramEnabled, getBotUsername, requestCustomerTelegramOtp } = require("../services/telegramAutoMatch");
 
 const router = express.Router();
 
@@ -180,15 +181,19 @@ function formatCustomer(c) {
 }
 
 // GET /api/v1/customer-auth/config — Tells frontend which auth methods are configured (Firebase, Google, SMS OTP)
-router.get("/config", (_req, res) => {
+router.get("/config", async (_req, res) => {
   const fb = getFirebaseClientConfig();
   const googleClientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
+  const telegramOtpEnabled = isTelegramEnabled();
+  const telegramBotUsername = telegramOtpEnabled ? await getBotUsername() : "";
   return ok(res, {
     firebaseEnabled: fb.enabled,
     firebaseConfig: fb.config,
     googleClientId,
     googleEnabled: Boolean(googleClientId),
-    smsOtpEnabled: fb.enabled || isTwilioEnabled()
+    telegramOtpEnabled,
+    telegramBotUsername,
+    smsOtpEnabled: telegramOtpEnabled || isTwilioEnabled()
   });
 });
 
@@ -437,21 +442,31 @@ router.post("/google", async (req, res, next) => {
   }
 });
 
-// POST /api/v1/customer-auth/otp/request — Sends 6-digit SMS OTP via Twilio (when Firebase Phone Auth is not active)
+// POST /api/v1/customer-auth/otp/request — Sends free 6-digit verification code via Kamong Telegram Bot (or Twilio fallback)
 router.post("/otp/request", async (req, res, next) => {
   try {
+    const normPhone = normalizePhone(req.body?.phone);
+    if (!normPhone || normPhone.length < 10) {
+      return fail(res, 400, "VALIDATION_ERROR", "Please enter a valid mobile phone number (e.g. 012 345 678)");
+    }
+
+    // Primary: Free 6-digit verification code via Kamong Telegram Bot
+    if (isTelegramEnabled()) {
+      const result = await requestCustomerTelegramOtp(normPhone);
+      const msg = result.needsTelegramLink
+        ? "Tap 'Open Kamong Telegram Bot' and share your phone number once to receive your 6-digit code."
+        : "6-digit verification code sent to your Telegram!";
+      return ok(res, result, msg);
+    }
+
+    // Optional fallback: Twilio SMS if configured
     if (!isTwilioEnabled()) {
       return fail(
         res,
         503,
-        "SMS_NOT_CONFIGURED",
-        "SMS OTP is not configured on this server yet. Configure Firebase Auth or sign in with Phone + Password."
+        "OTP_NOT_CONFIGURED",
+        "Telegram OTP is not configured on this server (missing TELEGRAM_BOT_TOKEN in .env)."
       );
-    }
-
-    const normPhone = normalizePhone(req.body?.phone);
-    if (!normPhone || normPhone.length < 10) {
-      return fail(res, 400, "VALIDATION_ERROR", "Please enter a valid mobile phone number (e.g. 012 345 678)");
     }
 
     const code = String(crypto.randomInt(100000, 999999));
@@ -465,17 +480,18 @@ router.post("/otp/request", async (req, res, next) => {
     );
 
     await sendTwilioSms(normPhone, `Your Kamong verification code is: ${code}. Valid for 5 minutes.`);
-    return ok(res, { phone: normPhone, expiresInSec: 300 }, "Verification code sent via SMS");
+    return ok(res, { phone: normPhone, channel: "sms", needsTelegramLink: false, expiresInSec: 300 }, "Verification code sent via SMS");
   } catch (err) {
+    if (err.statusCode) return fail(res, err.statusCode, "VALIDATION_ERROR", err.message);
     return next(err);
   }
 });
 
-// POST /api/v1/customer-auth/otp/verify — Verifies 6-digit Twilio SMS OTP
+// POST /api/v1/customer-auth/otp/verify — Verifies 6-digit Telegram/SMS OTP and signs in or creates customer
 router.post("/otp/verify", async (req, res, next) => {
   try {
     const normPhone = normalizePhone(req.body?.phone);
-    const code = String(req.body?.code || "").trim();
+    const code = String(req.body?.code || "").replace(/\s+/g, "").trim();
     const name = String(req.body?.name || "").trim();
 
     if (!normPhone || !code) {
@@ -488,31 +504,49 @@ router.post("/otp/verify", async (req, res, next) => {
     );
     const otpRow = otpRes.rows[0];
     if (!otpRow || otpRow.attempts >= 5) {
-      return fail(res, 401, "INVALID_OTP", "Verification code expired or too many attempts. Request a new code.");
+      return fail(res, 401, "INVALID_OTP", "Verification code expired or not found. Tap 'Send 6-Digit Telegram Code' again.");
     }
 
     const match = await bcrypt.compare(code, otpRow.code_hash);
     if (!match) {
       await pool.query(`UPDATE customer_otps SET attempts = attempts + 1 WHERE id = $1`, [otpRow.id]);
-      return fail(res, 401, "INVALID_OTP", "Incorrect verification code");
+      return fail(res, 401, "INVALID_OTP", "Incorrect 6-digit verification code");
     }
 
     await pool.query(`DELETE FROM customer_otps WHERE phone = $1`, [normPhone]);
 
+    // Pull linked Telegram profile if available
+    let tgLink = null;
+    try {
+      const linkRes = await pool.query(`SELECT telegram_chat_id, first_name FROM telegram_phone_links WHERE phone = $1 LIMIT 1`, [normPhone]);
+      tgLink = linkRes.rows[0] || null;
+    } catch (_) {}
+
     let custRes = await pool.query(`SELECT * FROM customers WHERE phone = $1`, [normPhone]);
     let customer = custRes.rows[0];
     if (!customer) {
+      const resolvedName = name || tgLink?.first_name || `Guest ${normPhone.slice(-4)}`;
       const ins = await pool.query(
-        `INSERT INTO customers (name, phone) VALUES ($1, $2) RETURNING *`,
-        [name || `Guest ${normPhone.slice(-4)}`, normPhone]
+        `INSERT INTO customers (name, phone, telegram_chat_id) VALUES ($1, $2, $3) RETURNING *`,
+        [resolvedName, normPhone, tgLink?.telegram_chat_id || null]
       );
       customer = ins.rows[0];
+    } else if (tgLink?.telegram_chat_id || (name && (!customer.name || customer.name.startsWith("Guest ")))) {
+      const upd = await pool.query(
+        `UPDATE customers
+         SET telegram_chat_id = COALESCE(telegram_chat_id, $1),
+             name = CASE WHEN $2 <> '' AND (name IS NULL OR name = '' OR name LIKE 'Guest %') THEN $2 ELSE name END,
+             updated_at = NOW()
+         WHERE id = $3 RETURNING *`,
+        [tgLink?.telegram_chat_id || null, name || tgLink?.first_name || "", customer.id]
+      );
+      customer = upd.rows[0];
     }
 
     return ok(
       res,
       { token: signCustomerToken(customer), customer: formatCustomer(customer) },
-      "Mobile phone verified"
+      "Phone verified via Telegram"
     );
   } catch (err) {
     return next(err);
