@@ -1,11 +1,8 @@
-# Kamong (កម្ម៉ង់) v7.3 — Telegram Mini App + Auto-Login + Interactive Maps
+# Kamong (កម្ម៉ង់) v7.4 — Mobile-First Responsive Storefront & Full-Stack Restaurant SaaS
 
-## What's New in v7.3
-1. **Telegram Mini App SDK Integration (`public/restaurant.html`, `public/index.html`, `public/dashboard.html`):**
-   - Loads `https://telegram.org/js/telegram-web-app.js`, expands cleanly to full height inside Telegram, and disables `X-Frame-Options` (`frameguard: false` in `src/server.js`) so Telegram Web works smoothly.
-2. **Cryptographic Telegram Mini App Auto-Login (`POST /api/v1/customer-auth/telegram-webapp`):**
-   - Verifies signed `window.Telegram.WebApp.initData` server-side using HMAC-SHA256 (`WebAppData` + `TELEGRAM_BOT_TOKEN`), constant-time comparison (`crypto.timingSafeEqual`), and 24-hour `auth_date` freshness check.
-   - Automatically signs Telegram customers into Kamong without requiring Google Sign-In popups or manual OTP, and links with any previously verified Telegram phone number.
-3. **Automatic Bot Menu Button & `/start` Launcher (`src/services/telegramAutoMatch.js`):**
-   - Automatically calls Telegram `setChatMenuButton` at startup using `TELEGRAM_MINI_APP_URL` (defaults to `https://kamong-app.duckdns.org/r/mekong-flame-kitchen`) and attaches an inline **Order Now — Open Mini App** button to `/start`.
-4. **Includes all v7.2 features:** Customer & Restaurant interactive OpenStreetMap (Leaflet) location pickers, strict slip-only Telegram payment alerts, free Telegram Bot 6-digit OTP, Firebase Google Auth, and bulk-select/delete dashboard tools.
+## What's New in v7.4
+1. **Native-Style Mobile Bottom Navigation Bar (`public/restaurant.html`):** Fixed 5-tab bar on phones (**Home**, **Menu**, elevated **Scan QR**, **Track**, **Account**) with iOS safe-area support.
+2. **Sticky Mobile "View Cart" Bar:** Appears right above the bottom nav whenever items are in the cart, showing live item count and total price for one-thumb checkout.
+3. **Foodpanda/GrabFood-Style Mobile Dish Cards + Inline Quantity Steppers (`public/js/restaurant.js`):** Compact horizontal cards on phones (`flex-row sm:flex-col`) with live `- [qty] +` buttons directly on every dish card, switching automatically to vertical cards on tablets and desktops.
+4. **Swipeable Category Pills & iOS Zoom Prevention (`public/css/styles.css`):** Smooth horizontal category pill strip, `16px` mobile inputs to stop iOS Safari auto-zoom, `100dvh` bottom-safe Cart Drawer, and tap-to-close backdrops on all modals.
+5. **Includes all v7.3 features:** Telegram Mini App SDK + signed auto-login, interactive OpenStreetMap (Leaflet) location pickers for customers and owners, strict slip-only Telegram alerts, free Telegram OTP, and Firebase Google Auth.

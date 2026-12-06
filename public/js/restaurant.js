@@ -59,6 +59,11 @@
       btn.classList.toggle("bg-orange-50", active);
       btn.classList.toggle("text-orange-600", active);
     });
+    document.querySelectorAll(".mob-tab-btn").forEach((btn) => {
+      const active = btn.getAttribute("data-nav") === viewName;
+      btn.classList.toggle("text-orange-600", active);
+      btn.classList.toggle("text-slate-500", !active);
+    });
     document.getElementById("mobileNavPanel")?.classList.add("hidden");
     document.getElementById("servicesDropdown")?.classList.remove("open");
     if (updateHash && state.slug) window.history.replaceState(null, "", buildUrl(state.selectedTable, viewName));
@@ -284,13 +289,16 @@
   }
 
   function updateCustomerAuthUI() {
-    const lbl = document.getElementById("customerAccountBtnLabel"), mobLbl = document.getElementById("mobileCustomerAccountLabel");
+    const lbl = document.getElementById("customerAccountBtnLabel"), mobLbl = document.getElementById("mobileCustomerAccountLabel"), botLbl = document.getElementById("bottomAccountLabel");
     if (state.customer) {
-      if (lbl) lbl.textContent = state.customer.name.split(" ")[0];
+      const first = state.customer.name.split(" ")[0];
+      if (lbl) lbl.textContent = first;
       if (mobLbl) mobLbl.textContent = `${state.customer.name} (${t("nav_my_account")})`;
+      if (botLbl) botLbl.textContent = first;
     } else {
       if (lbl) lbl.textContent = t("nav_signin");
       if (mobLbl) mobLbl.textContent = t("btn_customer_signin");
+      if (botLbl) botLbl.textContent = t("nav_signin");
     }
 
     const banner = document.getElementById("takeawayAuthBanner");
@@ -644,20 +652,43 @@
     updateCartContextLabel();
   }
 
+  function getItemCartQty(menuItemId) {
+    return state.cart.reduce((sum, c) => sum + (c.menuItemId === menuItemId ? c.quantity : 0), 0);
+  }
+
+  function renderDishActionControls(item) {
+    if (!item.isAvailable) {
+      return `<button type="button" disabled class="px-3 py-2 rounded-xl bg-slate-200 text-slate-400 cursor-not-allowed text-xs font-extrabold shrink-0">${escapeHtml(t("sold_out"))}</button>`;
+    }
+    const qty = getItemCartQty(item.id);
+    if (qty > 0) {
+      return `
+        <div class="inline-flex items-center gap-1 bg-orange-50 border border-orange-200 rounded-xl p-1 shrink-0">
+          <button type="button" data-dec-item="${escapeHtml(item.id)}" aria-label="Remove one" class="w-8 h-8 rounded-lg bg-white text-orange-600 border border-orange-200 font-black text-base flex items-center justify-center active:scale-95 transition">-</button>
+          <span class="min-w-[24px] text-center text-xs font-black text-slate-900">${qty}</span>
+          <button type="button" data-add-item="${escapeHtml(item.id)}" aria-label="Add one" class="w-8 h-8 rounded-lg bg-orange-500 text-white font-black text-base flex items-center justify-center active:scale-95 transition">+</button>
+        </div>`;
+    }
+    return `<button type="button" data-add-item="${escapeHtml(item.id)}" class="px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white btn-3d text-xs font-extrabold inline-flex items-center gap-1 shrink-0 active:scale-95 transition"><i data-lucide="plus" class="w-3.5 h-3.5"></i><span>${escapeHtml(t("btn_add"))}</span></button>`;
+  }
+
   function renderHomeFeatured() {
     const grid = document.getElementById("homeFeaturedGrid"); if (!grid) return;
     const featured = state.menu.filter((m) => m.isAvailable).slice(0, 4);
     grid.innerHTML = featured.length ? featured.map((item) => `
-      <div class="kamong-card bg-white rounded-3xl border border-slate-200 overflow-hidden flex flex-col">
-        <div class="relative h-44 bg-slate-100 overflow-hidden">
-          <img src="${escapeHtml(item.imageUrl || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80")}" alt="${escapeHtml(dishName(item))}" class="w-full h-full object-cover" />
-          <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/95 text-[11px] font-extrabold text-orange-600 shadow-sm">${escapeHtml(t("cat_" + item.category, item.category))}</span>
+      <div class="kamong-card bg-white rounded-2xl sm:rounded-3xl border border-slate-200 overflow-hidden flex flex-row sm:flex-col shadow-sm">
+        <div class="relative w-28 sm:w-full h-28 sm:h-44 shrink-0 bg-slate-100 overflow-hidden">
+          <img src="${escapeHtml(item.imageUrl || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80")}" alt="${escapeHtml(dishName(item))}" loading="lazy" class="w-full h-full object-cover" />
+          <span class="hidden sm:inline-block absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/95 text-[11px] font-extrabold text-orange-600 shadow-sm">${escapeHtml(t("cat_" + item.category, item.category))}</span>
         </div>
-        <div class="p-4 flex-1 flex flex-col justify-between gap-3">
-          <div><h3 class="font-extrabold text-slate-900 text-sm line-clamp-1">${escapeHtml(dishName(item))}</h3><p class="text-xs text-slate-500 mt-1 line-clamp-2">${escapeHtml(dishDesc(item))}</p></div>
-          <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+        <div class="p-3 sm:p-4 flex-1 min-w-0 flex flex-col justify-between gap-2">
+          <div class="min-w-0">
+            <h3 class="font-extrabold text-slate-900 text-sm line-clamp-1">${escapeHtml(dishName(item))}</h3>
+            <p class="text-xs text-slate-500 mt-0.5 line-clamp-2">${escapeHtml(dishDesc(item))}</p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1.5 sm:pt-2 border-t border-slate-100">
             <span class="font-black text-base text-orange-600">${money(item.price)}</span>
-            <button data-add-item="${item.id}" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-orange-500 text-white text-xs font-extrabold inline-flex items-center gap-1 transition"><i data-lucide="plus" class="w-3.5 h-3.5"></i><span>${escapeHtml(t("btn_add"))}</span></button>
+            ${renderDishActionControls(item)}
           </div>
         </div>
       </div>`).join("") : `<div class="col-span-full text-center py-8 text-slate-500 text-sm font-semibold">Menu items coming soon.</div>`;
@@ -670,20 +701,24 @@
     const filtered = state.menu.filter((m) => (state.category === "all" || m.category === state.category) && (!q || m.name.toLowerCase().includes(q) || (m.nameKm || "").toLowerCase().includes(q) || (m.description || "").toLowerCase().includes(q)));
     if (!filtered.length) { grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-10 text-center text-slate-500 font-semibold">No dishes found.</div>`; return; }
     grid.innerHTML = filtered.map((item) => `
-      <div class="kamong-card bg-white rounded-3xl border border-slate-200 ${item.isAvailable ? "" : "opacity-75"} overflow-hidden flex flex-col">
-        <div class="relative h-48 bg-slate-100 overflow-hidden">
-          <img src="${escapeHtml(item.imageUrl || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80")}" alt="${escapeHtml(dishName(item))}" class="w-full h-full object-cover" />
-          <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/95 text-[11px] font-extrabold text-slate-800 shadow-sm">${escapeHtml(t("cat_" + item.category, item.category))}</span>
-          ${!item.isAvailable ? `<div class="absolute inset-0 bg-slate-950/60 flex items-center justify-center"><span class="px-4 py-1.5 rounded-full bg-rose-600 text-white text-xs font-black">${escapeHtml(t("sold_out"))}</span></div>` : ""}
+      <div class="kamong-card bg-white rounded-2xl sm:rounded-3xl border border-slate-200 ${item.isAvailable ? "" : "opacity-75"} overflow-hidden flex flex-row sm:flex-col shadow-sm">
+        <div class="relative w-28 sm:w-full min-h-[116px] sm:h-48 shrink-0 bg-slate-100 overflow-hidden">
+          <img src="${escapeHtml(item.imageUrl || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80")}" alt="${escapeHtml(dishName(item))}" loading="lazy" class="w-full h-full object-cover" />
+          <span class="hidden sm:inline-block absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/95 text-[11px] font-extrabold text-slate-800 shadow-sm">${escapeHtml(t("cat_" + item.category, item.category))}</span>
+          ${!item.isAvailable ? `<div class="absolute inset-0 bg-slate-950/60 flex items-center justify-center"><span class="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] sm:text-xs font-black">${escapeHtml(t("sold_out"))}</span></div>` : ""}
         </div>
-        <div class="p-5 flex-1 flex flex-col justify-between gap-4">
-          <div>
-            <div class="flex items-start justify-between gap-2"><h3 class="font-extrabold text-slate-900 text-base">${escapeHtml(dishName(item))}</h3><span class="font-black text-lg text-orange-600 shrink-0">${money(item.price)}</span></div>
-            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">${escapeHtml(dishDesc(item))}</p>
+        <div class="p-3 sm:p-5 flex-1 min-w-0 flex flex-col justify-between gap-2.5 sm:gap-4">
+          <div class="min-w-0">
+            <div class="flex items-start justify-between gap-2">
+              <h3 class="font-extrabold text-slate-900 text-sm sm:text-base leading-snug line-clamp-2">${escapeHtml(dishName(item))}</h3>
+              <span class="hidden sm:inline font-black text-lg text-orange-600 shrink-0">${money(item.price)}</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">${escapeHtml(dishDesc(item))}</p>
           </div>
-          <div class="flex items-center gap-2 pt-3 border-t border-slate-100">
-            <input type="text" data-note-for="${item.id}" placeholder="${escapeHtml(t("note_placeholder"))}" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-orange-400" ${!item.isAvailable ? "disabled" : ""} />
-            <button data-add-item="${item.id}" ${!item.isAvailable ? "disabled" : ""} class="px-4 py-2 rounded-xl ${item.isAvailable ? "bg-orange-500 hover:bg-orange-600 text-white btn-3d" : "bg-slate-200 text-slate-400 cursor-not-allowed"} text-xs font-extrabold inline-flex items-center gap-1 shrink-0"><i data-lucide="plus" class="w-3.5 h-3.5"></i><span>${escapeHtml(t("btn_add"))}</span></button>
+          <div class="flex items-center justify-between sm:justify-start gap-2 pt-2 sm:pt-3 border-t border-slate-100">
+            <span class="sm:hidden font-black text-base text-orange-600">${money(item.price)}</span>
+            <input type="text" data-note-for="${escapeHtml(item.id)}" placeholder="${escapeHtml(t("note_placeholder"))}" class="hidden sm:block flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-orange-400" ${!item.isAvailable ? "disabled" : ""} />
+            ${renderDishActionControls(item)}
           </div>
         </div>
       </div>`).join("");
@@ -717,19 +752,44 @@
     if (ex) ex.quantity += 1; else state.cart.push({ menuItemId: item.id, name: item.name, nameKm: item.nameKm, price: item.price, quantity: 1, notes: note });
     renderCart(); toast(`+ ${dishName(item)}`, "success");
   }
+  function removeOneFromCart(id) {
+    const idx = state.cart.findIndex((c) => c.menuItemId === id);
+    if (idx === -1) return;
+    state.cart[idx].quantity -= 1;
+    if (state.cart[idx].quantity <= 0) state.cart.splice(idx, 1);
+    renderCart();
+  }
+
   function renderCart() {
-    document.getElementById("cartCountBadge").textContent = String(state.cart.reduce((a, i) => a + i.quantity, 0));
-    document.getElementById("cartTotalAmount").textContent = money(state.cart.reduce((a, i) => a + i.price * i.quantity, 0));
+    const totalQty = state.cart.reduce((a, i) => a + i.quantity, 0);
+    const totalPrice = state.cart.reduce((a, i) => a + i.price * i.quantity, 0);
+    document.getElementById("cartCountBadge").textContent = String(totalQty);
+    document.getElementById("cartTotalAmount").textContent = money(totalPrice);
+
+    // Sync mobile floating "View Cart" bar
+    const floatBar = document.getElementById("mobileFloatingCartBar");
+    const floatCnt = document.getElementById("mobileFloatCartCount");
+    const floatTot = document.getElementById("mobileFloatCartTotal");
+    if (floatBar) floatBar.classList.toggle("hidden", totalQty === 0);
+    if (floatCnt) floatCnt.textContent = String(totalQty);
+    if (floatTot) floatTot.textContent = money(totalPrice);
+
+    // Refresh inline quantity steppers on Menu & Home cards
+    if (state.restaurant && state.menu.length) {
+      renderHomeFeatured();
+      renderMenuGrid();
+    }
+
     updateCustomerAuthUI();
     const list = document.getElementById("cartItemsList");
     if (!state.cart.length) { list.innerHTML = `<div class="text-center py-14 text-slate-400 text-sm font-semibold">${escapeHtml(t("cart_empty"))}</div>`; return; }
     list.innerHTML = state.cart.map((item, idx) => `
-      <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2">
+      <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2.5">
         <div class="flex items-start justify-between gap-2">
-          <div><div class="font-extrabold text-sm text-slate-900">${escapeHtml(dishName(item))}</div><div class="text-xs font-bold text-orange-600">${money(item.price)}</div></div>
-          <div class="flex items-center gap-1.5"><button data-cart-dec="${idx}" class="w-7 h-7 rounded-lg bg-white border border-slate-200 font-black">-</button><span class="w-6 text-center text-xs font-extrabold">${item.quantity}</span><button data-cart-inc="${idx}" class="w-7 h-7 rounded-lg bg-white border border-slate-200 font-black">+</button></div>
+          <div class="min-w-0"><div class="font-extrabold text-sm text-slate-900">${escapeHtml(dishName(item))}</div><div class="text-xs font-bold text-orange-600">${money(item.price)}</div></div>
+          <div class="flex items-center gap-1.5 shrink-0"><button type="button" data-cart-dec="${idx}" class="w-9 h-9 rounded-xl bg-white border border-slate-200 font-black text-base active:scale-95">-</button><span class="w-6 text-center text-xs font-extrabold">${item.quantity}</span><button type="button" data-cart-inc="${idx}" class="w-9 h-9 rounded-xl bg-white border border-slate-200 font-black text-base active:scale-95">+</button></div>
         </div>
-        <input type="text" data-cart-note="${idx}" value="${escapeHtml(item.notes)}" placeholder="${escapeHtml(t("note_placeholder"))}" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs" />
+        <input type="text" data-cart-note="${idx}" value="${escapeHtml(item.notes)}" placeholder="${escapeHtml(t("note_placeholder"))}" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs" />
       </div>`).join("");
   }
 
@@ -863,6 +923,7 @@
       if (e.target.closest("[data-open-scanner]")) return openQrScanner();
       if (e.target.closest("[data-open-tracker]")) return openTracker();
       const addBtn = e.target.closest("[data-add-item]"); if (addBtn) { const id = addBtn.getAttribute("data-add-item"), ni = document.querySelector(`[data-note-for="${id}"]`); addToCart(id, ni ? ni.value.trim() : ""); if (ni) ni.value = ""; return; }
+      const decItemBtn = e.target.closest("[data-dec-item]"); if (decItemBtn) { removeOneFromCart(decItemBtn.getAttribute("data-dec-item")); return; }
       const scanBtn = e.target.closest("[data-scan-table]"); if (scanBtn) { const tb = scanBtn.getAttribute("data-scan-table"); state.orderType = "dine_in"; state.selectedTable = tb; setOrderModeUI("dine_in"); renderTableControls(); showTableBanner(tb); showView("menu"); toast(`Table ${tb}`, "success"); return; }
       const decBtn = e.target.closest("[data-cart-dec]"); if (decBtn) { const i = Number(decBtn.getAttribute("data-cart-dec")); state.cart[i].quantity -= 1; if (state.cart[i].quantity <= 0) state.cart.splice(i, 1); return renderCart(); }
       const incBtn = e.target.closest("[data-cart-inc]"); if (incBtn) { state.cart[Number(incBtn.getAttribute("data-cart-inc"))].quantity += 1; return renderCart(); }
@@ -881,6 +942,8 @@
 
     document.getElementById("customerAccountBtn")?.addEventListener("click", () => (state.customer ? openCustomerProfile() : openCustomerAuthModal("login")));
     document.getElementById("mobileCustomerAccountBtn")?.addEventListener("click", () => { document.getElementById("mobileNavPanel").classList.add("hidden"); state.customer ? openCustomerProfile() : openCustomerAuthModal("login"); });
+    document.getElementById("bottomAccountBtn")?.addEventListener("click", () => (state.customer ? openCustomerProfile() : openCustomerAuthModal("login")));
+    document.getElementById("mobileFloatingCartBtn")?.addEventListener("click", () => { renderCart(); document.getElementById("cartDrawerBackdrop").classList.remove("hidden"); });
     document.getElementById("cartOpenCustomerAuthBtn")?.addEventListener("click", () => openCustomerAuthModal("login"));
     document.getElementById("closeCustAuthBtn")?.addEventListener("click", closeCustomerAuthModal);
     document.getElementById("customerAuthModal")?.addEventListener("click", (e) => { if (e.target && e.target.id === "customerAuthModal") closeCustomerAuthModal(); });
@@ -946,12 +1009,15 @@
 
     document.querySelectorAll(".cat-pill").forEach((pill) => pill.addEventListener("click", () => {
       state.category = pill.getAttribute("data-cat");
-      document.querySelectorAll(".cat-pill").forEach((p) => { p.className = `cat-pill px-4 py-2 rounded-full text-xs font-extrabold transition ${p === pill ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700 hover:border-orange-300"}`; });
+      document.querySelectorAll(".cat-pill").forEach((p) => { p.className = `cat-pill shrink-0 whitespace-nowrap px-4 py-2.5 sm:py-2 rounded-full text-xs font-extrabold transition ${p === pill ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700 hover:border-orange-300"}`; });
       renderMenuGrid();
     }));
     document.getElementById("menuSearchInput")?.addEventListener("input", (e) => { state.search = e.target.value; renderMenuGrid(); });
     document.getElementById("openCartBtn")?.addEventListener("click", () => { renderCart(); document.getElementById("cartDrawerBackdrop").classList.remove("hidden"); });
     document.getElementById("closeCartBtn")?.addEventListener("click", () => document.getElementById("cartDrawerBackdrop").classList.add("hidden"));
+    document.getElementById("cartDrawerBackdrop")?.addEventListener("click", (e) => { if (e.target && e.target.id === "cartDrawerBackdrop") e.target.classList.add("hidden"); });
+    document.getElementById("trackerModal")?.addEventListener("click", (e) => { if (e.target && e.target.id === "trackerModal") closeTracker(); });
+    document.getElementById("qrScannerModal")?.addEventListener("click", (e) => { if (e.target && e.target.id === "qrScannerModal") closeQrScanner(); });
     document.getElementById("submitOrderBtn")?.addEventListener("click", submitOrder);
     document.getElementById("closeTrackerBtn")?.addEventListener("click", closeTracker);
     document.getElementById("trackerSearchBtn")?.addEventListener("click", () => fetchTrackedOrder(document.getElementById("trackerOrderInput").value));

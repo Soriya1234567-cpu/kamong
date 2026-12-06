@@ -112,6 +112,6 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Kamong SaaS v7.3 (Telegram Mini App + Auto-Login + Maps + Slip-Only Alerts) running at http://localhost:${PORT}`);
+  console.log(`Kamong SaaS v7.4 (Mobile-First Responsive UX + Telegram Mini App + Maps) running at http://localhost:${PORT}`);
   startTelegramPolling();
 });
