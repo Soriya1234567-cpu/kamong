@@ -13,6 +13,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body class="min-h-screen flex flex-col">
@@ -339,6 +341,13 @@
               <div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0"><i data-lucide="mail" class="w-4 h-4"></i></div><div id="contactEmail" class="text-slate-600">-</div></div>
               <div class="flex items-start gap-3"><div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0"><i data-lucide="clock" class="w-4 h-4"></i></div><div id="contactHours" class="text-slate-600">-</div></div>
             </div>
+            <div id="contactMapCard" class="hidden bg-white rounded-3xl border border-slate-200 p-4 space-y-3 shadow-sm">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-extrabold uppercase text-slate-500 inline-flex items-center gap-1.5"><i data-lucide="map" class="w-3.5 h-3.5 text-orange-600"></i><span>Restaurant Location</span></span>
+                <a id="contactDirectionsLink" href="#" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-extrabold inline-flex items-center gap-1 transition"><span>Google Maps</span><i data-lucide="external-link" class="w-3 h-3"></i></a>
+              </div>
+              <div id="contactMapCanvas" class="w-full h-56 rounded-2xl border border-slate-200 overflow-hidden z-0"></div>
+            </div>
           </div>
           <form id="contactForm" class="lg:col-span-3 bg-white rounded-3xl border border-slate-200 shadow-lg p-6 sm:p-8 space-y-4">
             <h2 class="text-xl font-extrabold text-slate-900" data-i18n="contact_form_title"></h2>
@@ -517,14 +526,94 @@
     </div>
   </div>
 
-  <!-- CUSTOMER PROFILE & MY ORDERS MODAL -->
-  <div id="customerProfileModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl space-y-4 my-8 max-h-[88vh] flex flex-col">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <div><h2 class="text-lg font-extrabold text-slate-900" id="custProfileNameHeader">My Account</h2><p class="text-xs text-slate-500" id="custProfileEmailHeader"></p></div>
-        <div class="flex items-center gap-2"><button id="custLogoutBtn" data-i18n="dash_logout" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-extrabold">Logout</button><button id="closeCustProfileBtn" class="p-2 rounded-xl hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+  <!-- CUSTOMER PROFILE, LOCATION MAP & MY ORDERS MODAL -->
+  <div id="customerProfileModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="shrink-0 flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-slate-100 bg-white">
+        <div class="min-w-0">
+          <h2 class="text-lg font-extrabold text-slate-900 truncate" id="custProfileNameHeader">My Account</h2>
+          <p class="text-xs text-slate-500 truncate" id="custProfileEmailHeader"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="custLogoutBtn" data-i18n="dash_logout" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-extrabold transition">Logout</button>
+          <button type="button" id="closeCustProfileBtn" aria-label="Close" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
       </div>
-      <div id="custOrdersListBox" class="overflow-y-auto space-y-3 flex-1 pr-1"></div>
+
+      <div class="shrink-0 px-5 sm:px-6 pt-3">
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl text-xs font-extrabold">
+          <button type="button" id="custProfileTabInfo" class="py-2 rounded-xl bg-white text-slate-900 shadow-sm inline-flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="map-pin" class="w-3.5 h-3.5 text-orange-600"></i><span>My Info &amp; Map</span>
+          </button>
+          <button type="button" id="custProfileTabOrders" class="py-2 rounded-xl text-slate-500 hover:text-slate-900 inline-flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="shopping-bag" class="w-3.5 h-3.5"></i><span>My Orders</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto px-5 sm:px-6 py-4">
+        <form id="custProfileForm" class="space-y-3.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Full Name *</label>
+              <input name="name" id="profCustName" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Mobile Phone</label>
+              <input name="phone" id="profCustPhone" placeholder="012 345 678" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Street / House Address</label>
+              <input name="address" id="profCustAddress" placeholder="House #, Street..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Sangkat / District</label>
+              <input name="sangkat" id="profCustSangkat" placeholder="e.g. Tuek Thla, Sen Sok" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Delivery / Landmark Notes</label>
+            <input name="locationNotes" id="profCustNotes" placeholder="Gate color, floor, nearby landmark..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          </div>
+
+          <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-slate-800 inline-flex items-center gap-1.5">
+                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-orange-600"></i>
+                <span>Pin Your Location on Map</span>
+              </span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" id="profUseGpsBtn" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition">
+                  <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i><span>Use My GPS</span>
+                </button>
+                <a id="profGoogleMapsLink" href="#" target="_blank" rel="noopener" class="hidden px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-extrabold inline-flex items-center gap-1 transition">
+                  <span>Google Maps</span><i data-lucide="external-link" class="w-3 h-3"></i>
+                </a>
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-500">Tap anywhere on the map or drag the pin to save your exact delivery spot.</p>
+            <div id="custProfileMapCanvas" class="w-full h-56 rounded-2xl border border-slate-200 overflow-hidden z-0"></div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Latitude</label>
+                <input name="latitude" id="profCustLat" type="number" step="any" placeholder="11.5564" class="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-mono" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Longitude</label>
+                <input name="longitude" id="profCustLng" type="number" step="any" placeholder="104.9282" class="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-mono" />
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" class="w-full py-3 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition">
+            <i data-lucide="save" class="w-4 h-4"></i><span>Save My Information &amp; Location</span>
+          </button>
+        </form>
+
+        <div id="custOrdersListBox" class="hidden space-y-3"></div>
+      </div>
     </div>
   </div>
 

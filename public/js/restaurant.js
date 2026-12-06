@@ -61,6 +61,7 @@
     document.getElementById("mobileNavPanel")?.classList.add("hidden");
     document.getElementById("servicesDropdown")?.classList.remove("open");
     if (updateHash && state.slug) window.history.replaceState(null, "", buildUrl(state.selectedTable, viewName));
+    if (viewName === "contact") setTimeout(() => renderContactMap(), 120);
     window.scrollTo({ top: 0, behavior: "smooth" });
     refreshIcons();
   }
@@ -288,14 +289,177 @@
     });
   }
 
+  let profileMap = null;
+  let profileMarker = null;
+  let profileListenersBound = false;
+  let contactMap = null;
+  let contactMarker = null;
+
+  function renderContactMap() {
+    const r = state.restaurant;
+    const card = document.getElementById("contactMapCard");
+    const canvas = document.getElementById("contactMapCanvas");
+    const link = document.getElementById("contactDirectionsLink");
+    if (!r || !card || !canvas) return;
+
+    const lat = r.latitude !== null && r.latitude !== undefined && r.latitude !== "" ? Number(r.latitude) : null;
+    const lng = r.longitude !== null && r.longitude !== undefined && r.longitude !== "" ? Number(r.longitude) : null;
+    const hasCoords = Number.isFinite(lat) && Number.isFinite(lng);
+    const customUrl = String(r.google_maps_url || "").trim();
+
+    if (!hasCoords && !customUrl) {
+      card.classList.add("hidden");
+      return;
+    }
+
+    card.classList.remove("hidden");
+    if (link) {
+      link.href = customUrl || `https://www.google.com/maps?q=${lat},${lng}`;
+    }
+
+    if (hasCoords && window.L) {
+      canvas.classList.remove("hidden");
+      if (!contactMap) {
+        contactMap = window.L.map(canvas).setView([lat, lng], 15);
+        window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: "&copy; OpenStreetMap"
+        }).addTo(contactMap);
+        contactMarker = window.L.marker([lat, lng]).addTo(contactMap).bindPopup(escapeHtml(r.name || "Restaurant"));
+      } else {
+        contactMarker.setLatLng([lat, lng]);
+        contactMap.setView([lat, lng], 15);
+      }
+      setTimeout(() => contactMap && contactMap.invalidateSize(), 150);
+    } else {
+      canvas.classList.add("hidden");
+    }
+    refreshIcons();
+  }
+
+  function syncProfileCoords(lat, lng, panMap = true) {
+    const latEl = document.getElementById("profCustLat");
+    const lngEl = document.getElementById("profCustLng");
+    const gLink = document.getElementById("profGoogleMapsLink");
+    const nLat = Number(lat), nLng = Number(lng);
+    if (!Number.isFinite(nLat) || !Number.isFinite(nLng)) {
+      if (gLink) gLink.classList.add("hidden");
+      return;
+    }
+    if (latEl) latEl.value = nLat.toFixed(6);
+    if (lngEl) lngEl.value = nLng.toFixed(6);
+    if (gLink) {
+      gLink.href = `https://www.google.com/maps?q=${nLat.toFixed(6)},${nLng.toFixed(6)}`;
+      gLink.classList.remove("hidden");
+    }
+    if (profileMap && profileMarker) {
+      profileMarker.setLatLng([nLat, nLng]);
+      if (panMap) profileMap.setView([nLat, nLng], Math.max(profileMap.getZoom(), 15));
+    }
+  }
+
+  function initCustomerProfileMap() {
+    const el = document.getElementById("custProfileMapCanvas");
+    if (!el || !window.L) return;
+    const hasLat = state.customer?.latitude !== null && state.customer?.latitude !== undefined && state.customer?.latitude !== "";
+    const hasLng = state.customer?.longitude !== null && state.customer?.longitude !== undefined && state.customer?.longitude !== "";
+    const startLat = hasLat && Number.isFinite(Number(state.customer.latitude)) ? Number(state.customer.latitude) : 11.5564;
+    const startLng = hasLng && Number.isFinite(Number(state.customer.longitude)) ? Number(state.customer.longitude) : 104.9282;
+
+    if (!profileMap) {
+      profileMap = window.L.map(el).setView([startLat, startLng], hasLat ? 15 : 13);
+      window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(profileMap);
+      profileMarker = window.L.marker([startLat, startLng], { draggable: true }).addTo(profileMap);
+      profileMarker.on("dragend", () => {
+        const pos = profileMarker.getLatLng();
+        syncProfileCoords(pos.lat, pos.lng, false);
+      });
+      profileMap.on("click", (ev) => syncProfileCoords(ev.latlng.lat, ev.latlng.lng, false));
+    } else {
+      profileMarker.setLatLng([startLat, startLng]);
+      profileMap.setView([startLat, startLng], hasLat ? 15 : 13);
+    }
+    setTimeout(() => profileMap && profileMap.invalidateSize(), 150);
+  }
+
+  function switchProfileTab(tab) {
+    const infoForm = document.getElementById("custProfileForm");
+    const ordersBox = document.getElementById("custOrdersListBox");
+    const tInfo = document.getElementById("custProfileTabInfo");
+    const tOrders = document.getElementById("custProfileTabOrders");
+    infoForm?.classList.toggle("hidden", tab !== "info");
+    ordersBox?.classList.toggle("hidden", tab !== "orders");
+    if (tInfo) tInfo.className = tab === "info" ? "py-2 rounded-xl bg-white text-slate-900 shadow-sm inline-flex items-center justify-center gap-1.5 transition" : "py-2 rounded-xl text-slate-500 hover:text-slate-900 inline-flex items-center justify-center gap-1.5 transition";
+    if (tOrders) tOrders.className = tab === "orders" ? "py-2 rounded-xl bg-white text-slate-900 shadow-sm inline-flex items-center justify-center gap-1.5 transition" : "py-2 rounded-xl text-slate-500 hover:text-slate-900 inline-flex items-center justify-center gap-1.5 transition";
+    if (tab === "info") setTimeout(() => initCustomerProfileMap(), 80);
+  }
+
+  function bindProfileFormOnce() {
+    if (profileListenersBound) return;
+    profileListenersBound = true;
+    document.getElementById("custProfileTabInfo")?.addEventListener("click", () => switchProfileTab("info"));
+    document.getElementById("custProfileTabOrders")?.addEventListener("click", () => switchProfileTab("orders"));
+    document.getElementById("profUseGpsBtn")?.addEventListener("click", () => {
+      requestGpsLocation((lat, lng) => { syncProfileCoords(lat, lng, true); toast("GPS pin updated", "success"); });
+    });
+    const onManualCoord = () => {
+      const lat = Number(document.getElementById("profCustLat")?.value);
+      const lng = Number(document.getElementById("profCustLng")?.value);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) syncProfileCoords(lat, lng, true);
+    };
+    document.getElementById("profCustLat")?.addEventListener("change", onManualCoord);
+    document.getElementById("profCustLng")?.addEventListener("change", onManualCoord);
+    document.getElementById("customerProfileModal")?.addEventListener("click", (e) => {
+      if (e.target && e.target.id === "customerProfileModal") {
+        e.target.classList.add("hidden");
+        e.target.classList.remove("flex");
+      }
+    });
+    document.getElementById("custProfileForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      try {
+        const res = await request("/customer-auth/profile", { method: "PATCH", useCustomerAuth: true, body });
+        state.customer = res.data;
+        setStoredCustomer(res.data);
+        prefillCartCustomerFields();
+        updateCustomerAuthUI();
+        document.getElementById("custProfileNameHeader").textContent = `${state.customer.name}${state.customer.phone ? " • " + state.customer.phone : ""}`;
+        document.getElementById("custProfileEmailHeader").textContent = `${state.customer.email || "Mobile Account"}${state.customer.address ? " • " + state.customer.address : ""}`;
+        toast("Information & location saved", "success");
+      } catch (err) { toast(err.message, "error"); }
+    });
+  }
+
   async function openCustomerProfile() {
     if (!state.customer) return openCustomerAuthModal("login");
+    bindProfileFormOnce();
+    const c = state.customer;
     const m = document.getElementById("customerProfileModal");
-    document.getElementById("custProfileNameHeader").textContent = `${state.customer.name}${state.customer.phone ? " • " + state.customer.phone : ""}`;
-    document.getElementById("custProfileEmailHeader").textContent = `${state.customer.email || "Mobile Account"}${state.customer.address ? " • " + state.customer.address : ""}`;
+    document.getElementById("custProfileNameHeader").textContent = `${c.name}${c.phone ? " • " + c.phone : ""}`;
+    document.getElementById("custProfileEmailHeader").textContent = `${c.email || "Mobile Account"}${c.address ? " • " + c.address : ""}`;
+    document.getElementById("profCustName").value = c.name || "";
+    document.getElementById("profCustPhone").value = c.phone || "";
+    document.getElementById("profCustAddress").value = c.address || "";
+    document.getElementById("profCustSangkat").value = c.sangkat || "";
+    document.getElementById("profCustNotes").value = c.locationNotes || "";
+    document.getElementById("profCustLat").value = c.latitude !== null && c.latitude !== undefined ? c.latitude : "";
+    document.getElementById("profCustLng").value = c.longitude !== null && c.longitude !== undefined ? c.longitude : "";
+    const gLink = document.getElementById("profGoogleMapsLink");
+    if (c.latitude !== null && c.longitude !== null && c.latitude !== undefined && c.longitude !== undefined) {
+      if (gLink) { gLink.href = `https://www.google.com/maps?q=${c.latitude},${c.longitude}`; gLink.classList.remove("hidden"); }
+    } else if (gLink) {
+      gLink.classList.add("hidden");
+    }
+    switchProfileTab("info");
+    m.classList.remove("hidden"); m.classList.add("flex");
+    refreshIcons();
+
     const listBox = document.getElementById("custOrdersListBox");
     listBox.innerHTML = `<div class="text-center py-8 text-xs text-slate-400 font-bold">Loading...</div>`;
-    m.classList.remove("hidden"); m.classList.add("flex");
     try {
       const orders = (await request("/customer-auth/orders", { useCustomerAuth: true })).data || [];
       if (!orders.length) { listBox.innerHTML = `<div class="text-center py-10 text-xs text-slate-500 font-semibold">No Takeaway or Delivery orders yet.</div>`; return; }
@@ -306,9 +470,11 @@
             <span class="px-2.5 py-1 rounded-full text-[11px] font-black uppercase bg-emerald-100 text-emerald-800">${escapeHtml(statusLabel(o.status))}</span>
           </div>
           <div class="text-xs space-y-1 border-t border-slate-200 pt-2">${(o.items || []).map((i) => `<div class="flex justify-between"><span>${i.quantity}x ${escapeHtml(i.name)}</span><span class="font-bold">${money(i.lineTotal)}</span></div>`).join("")}</div>
-          <div class="flex items-center justify-between pt-2 border-t border-slate-200"><span class="font-black text-sm text-orange-600">${money(o.totalAmount)}</span><button data-track-direct="${escapeHtml(o.orderNumber)}" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">${escapeHtml(t("quick_track_order"))}</button></div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-200"><span class="font-black text-sm text-orange-600">${money(o.totalAmount)}</span><button type="button" data-track-direct="${escapeHtml(o.orderNumber)}" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">${escapeHtml(t("quick_track_order"))}</button></div>
         </div>`).join("");
-      listBox.querySelectorAll("[data-track-direct]").forEach((b) => b.addEventListener("click", () => { m.classList.add("hidden"); m.classList.remove("flex"); openTracker(b.getAttribute("data-track-direct")); }));
+      listBox.querySelectorAll("[data-track-direct]").forEach((b) => b.addEventListener("click", () => {
+        m.classList.add("hidden"); m.classList.remove("flex"); openTracker(b.getAttribute("data-track-direct"));
+      }));
     } catch (err) { listBox.innerHTML = `<div class="text-xs text-rose-600 font-bold">${escapeHtml(err.message)}</div>`; }
   }
 
@@ -373,6 +539,7 @@
     document.getElementById("resInfoHours").textContent = r.opening_hours || "Daily 7:00 AM - 10:00 PM";
     document.getElementById("resInfoPhone").textContent = r.phone || "-";
     document.getElementById("resInfoAddress").textContent = r.address || "Phnom Penh, Cambodia";
+    renderContactMap();
   }
 
   function renderAboutPage() {

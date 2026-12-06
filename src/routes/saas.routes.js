@@ -20,6 +20,22 @@ const { notifyPendingCheckoutToTelegram, notifyReceiptToTelegram, sendTestTelegr
 
 const router = express.Router();
 
+let restLocColsEnsured = false;
+async function ensureRestaurantLocationColumns() {
+  if (restLocColsEnsured) return;
+  try {
+    await pool.query(`
+      ALTER TABLE restaurants
+        ADD COLUMN IF NOT EXISTS latitude NUMERIC(10, 7),
+        ADD COLUMN IF NOT EXISTS longitude NUMERIC(10, 7),
+        ADD COLUMN IF NOT EXISTS google_maps_url TEXT DEFAULT ''
+    `);
+    restLocColsEnsured = true;
+  } catch (err) {
+    console.warn("[SaaS] ensureRestaurantLocationColumns warning:", err.message);
+  }
+}
+
 async function allocateUniqueAmount(baseUsd, baseKhr, currency, allowExactFirst = false) {
   const startStep = allowExactFirst ? 0 : 1;
   if (currency === "USD") {
@@ -237,7 +253,7 @@ router.get("/restaurants/public", async (_req, res, next) => {
     const { rows } = await pool.query(
       `SELECT DISTINCT ON (r.id)
               r.id, r.name, r.slug, r.tagline, r.description, r.phone, r.email,
-              r.address, r.opening_hours, r.primary_color,
+              r.address, r.latitude, r.longitude, r.google_maps_url, r.opening_hours, r.primary_color,
               p.code AS plan_code, p.name AS plan_name
        FROM restaurants r
        JOIN subscriptions s ON s.restaurant_id = r.id AND s.status = 'active' AND s.ends_at > NOW()
@@ -254,6 +270,7 @@ router.get("/restaurants/public", async (_req, res, next) => {
 // GET /api/v1/restaurants/public/:slug — Restaurant details + custom About Page content
 router.get("/restaurants/public/:slug", async (req, res, next) => {
   try {
+    await ensureRestaurantLocationColumns();
     const { rows } = await pool.query(
       `SELECT r.id, r.name, r.slug, r.tagline, r.description, r.phone, r.email,
               r.address, r.opening_hours, r.primary_color,
@@ -285,8 +302,10 @@ router.get("/restaurants/public/:slug", async (req, res, next) => {
 // PATCH /api/v1/restaurants/current — Owner updates restaurant profile & Bank/Bakong KHQR settings
 router.patch("/restaurants/current", authenticate, authorize("owner"), async (req, res, next) => {
   try {
+    await ensureRestaurantLocationColumns();
     const {
       name, tagline, description, phone, email, address, openingHours, primaryColor,
+      latitude, longitude, googleMapsUrl,
       bakongAccountId, khqrTag, khqrBankAccount, khqrAcquiringBank,
       khqrMerchantName, khqrMerchantCity, khqrCurrency, khrExchangeRate
     } = req.body || {};
@@ -300,6 +319,17 @@ router.patch("/restaurants/current", authenticate, authorize("owner"), async (re
     const bankAccClean = bankAccProvided ? String(khqrBankAccount || "").replace(/[\s-]+/g, "").trim() : null;
     const acqBankProvided = khqrAcquiringBank !== undefined;
     const acqBankClean = acqBankProvided ? String(khqrAcquiringBank || "").trim() : null;
+
+    const latProvided = latitude !== undefined;
+    const latNum = latitude !== null && latitude !== "" ? Number(latitude) : null;
+    const latClean = latProvided && Number.isFinite(latNum) ? latNum : null;
+
+    const lngProvided = longitude !== undefined;
+    const lngNum = longitude !== null && longitude !== "" ? Number(longitude) : null;
+    const lngClean = lngProvided && Number.isFinite(lngNum) ? lngNum : null;
+
+    const mapUrlProvided = googleMapsUrl !== undefined;
+    const mapUrlClean = mapUrlProvided ? String(googleMapsUrl || "").trim() : null;
 
     const { rows } = await pool.query(
       `UPDATE restaurants
@@ -319,8 +349,11 @@ router.patch("/restaurants/current", authenticate, authorize("owner"), async (re
            khqr_merchant_city = COALESCE($16, khqr_merchant_city),
            khqr_currency = COALESCE($17, khqr_currency),
            khr_exchange_rate = COALESCE($18, khr_exchange_rate),
+           latitude = CASE WHEN $19::boolean THEN $20::numeric ELSE latitude END,
+           longitude = CASE WHEN $21::boolean THEN $22::numeric ELSE longitude END,
+           google_maps_url = CASE WHEN $23::boolean THEN $24 ELSE google_maps_url END,
            updated_at = NOW()
-       WHERE id = $19
+       WHERE id = $25
        RETURNING *`,
       [
         name || null, tagline || null, description || null, phone || null, email || null,
@@ -329,10 +362,14 @@ router.patch("/restaurants/current", authenticate, authorize("owner"), async (re
         validTag, bankAccProvided, bankAccClean, acqBankProvided, acqBankClean,
         khqrMerchantName ? String(khqrMerchantName).trim().slice(0, 25) : null,
         khqrMerchantCity ? String(khqrMerchantCity).trim().slice(0, 15) : null,
-        validCurrency, rateVal, req.user.restaurantId
+        validCurrency, rateVal,
+        latProvided, latClean,
+        lngProvided, lngClean,
+        mapUrlProvided, mapUrlClean,
+        req.user.restaurantId
       ]
     );
-    return ok(res, rows[0], "Restaurant profile and Bakong KHQR settings saved");
+    return ok(res, rows[0], "Restaurant profile, location & KHQR settings saved");
   } catch (err) {
     return next(err);
   }
@@ -529,18 +566,7 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
         const rInfo = (await client.query(`SELECT name, slug FROM restaurants WHERE id = $1`, [req.user.restaurantId])).rows[0];
         return { sub: subRes.rows[0], restaurant: rInfo, promo: lockedPromo };
       });
-
-      // Notify Admin via Telegram immediately
-      sendAdminMessage(
-        [
-          `<b>PROMO ACTIVATED (100% FREE 1ST MONTH)</b>`,
-          `Restaurant: <b>${activated.restaurant?.name || "Unknown"}</b>`,
-          `Plan: <b>${plan.name} (30 days)</b>`,
-          `Promo Code: <code>${activated.promo.code}</code>`,
-          `Original Price: $${baseUsd.toFixed(2)} -> <b>$0.00</b>`,
-          `Live Storefront: /r/${activated.restaurant?.slug || ""}`
-        ].join("\n")
-      ).catch(() => {});
+      // Slip-only Telegram mode: only uploaded receipt slips trigger Telegram payment notifications.
 
       const activeSub = await getActiveSubscription(req.user.restaurantId);
       return ok(

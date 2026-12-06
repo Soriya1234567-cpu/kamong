@@ -1,8 +1,12 @@
-# Kamong (កម្ម៉ង់) v7.1 — Free 6-Digit Telegram Bot Customer OTP + Firebase Google Auth
+# Kamong (កម្ម៉ង់) v7.2 — Interactive Location Maps & Strict Slip-Only Telegram Alerts
 
-## What's New in v7.1
-1. **Free 6-Digit Customer OTP via Kamong Telegram Bot:** Replaces paid Firebase Phone SMS OTP with your existing `TELEGRAM_BOT_TOKEN` (zero billing card required).
-   - First-time customers tap **Open Kamong Telegram Bot** -> **Start** -> **Share My Phone Number** (verified Telegram Contact, spoof-protected) to receive a 6-digit login code valid for 5 minutes.
-   - Returning customers receive their 6-digit code in Telegram instantly with 1 click on **Send 6-Digit Telegram Code**.
-2. **Firebase Google Sign-In Preserved:** **Continue with Google** still runs on Firebase's free Spark plan alongside **Phone / Email + Password**.
-3. **Zero Extra `.env` Setup Required:** Automatically detects your bot's `@username` via Telegram `getMe` and auto-creates `telegram_phone_links` and `telegram_otp_sessions` tables in PostgreSQL.
+## What's New in v7.2
+1. **Registered Customer Profile & Map Pin (`public/restaurant.html`, `public/js/restaurant.js`):**
+   - Customers who signed in (via Google, Telegram OTP, or Phone/Password) can click their account name to edit their name, phone, street address, sangkat, delivery notes, and pin their exact spot on an interactive OpenStreetMap (Leaflet) map or use **Use My GPS**.
+   - Saved coordinates auto-fill Takeaway/Delivery checkout and provide a direct Google Maps link.
+2. **Restaurant Owner Map Location (`public/dashboard.html`, `public/js/dashboard.js`, `src/routes/saas.routes.js`):**
+   - Owners can pin their restaurant on an interactive map (or paste a Google Maps share link) under **Restaurant Settings**.
+   - Saved restaurant locations display automatically on the public **Contact** page with an interactive map and **Google Maps** directions button.
+3. **Strict Slip-Only Telegram Payment Notifications (`src/routes/saas.routes.js`, `src/routes/finance.routes.js`, `src/services/telegramAutoMatch.js`):**
+   - Removed automatic Telegram payment notifications for POS order settlements and 100% free promos.
+   - Added a strict file guard in `notifyReceiptToTelegram`: Telegram will ONLY receive a payment notification when an actual receipt slip image file has been uploaded.

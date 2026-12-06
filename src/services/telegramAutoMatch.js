@@ -323,6 +323,17 @@ async function notifyReceiptToTelegram({ subscription, restaurant, planName }) {
   const targetChat = adminChatId || channelId;
   if (!token || !targetChat) return false;
 
+  // Strict slip-only guard: never send a Telegram payment notification unless a slip image was uploaded
+  if (!subscription || !subscription.receipt_url) {
+    console.warn("[Telegram] Skipped payment notification: no receipt slip uploaded.");
+    return false;
+  }
+  const slipPath = path.join(UPLOAD_ROOT, String(subscription.receipt_url).replace(/^\/+/, ""));
+  if (!fs.existsSync(slipPath)) {
+    console.warn("[Telegram] Skipped payment notification: receipt slip file not found:", slipPath);
+    return false;
+  }
+
   const amountStr =
     subscription.currency === "KHR"
       ? `${Number(subscription.amount_khr || 0).toLocaleString()} KHR`

@@ -104,27 +104,7 @@ router.post("/payments", authenticate, requireActiveSubscription, authorize("own
         paidAt: pRes.rows[0].paid_at
       };
     });
-
-    pool.query(
-      `SELECT r.name AS restaurant_name, o.order_number, o.order_type, t.table_number
-       FROM orders o
-       JOIN restaurants r ON r.id = o.restaurant_id
-       LEFT JOIN tables t ON t.id = o.table_id
-       WHERE o.id = $1`,
-      [orderId]
-    ).then((info) => {
-      const row = info.rows[0] || {};
-      return notifyOrderPaymentToTelegram({
-        restaurantName: row.restaurant_name,
-        orderNumber: settled.orderNumber || row.order_number || orderId,
-        orderType: row.order_type,
-        tableNumber: row.table_number,
-        method: settled.method || method,
-        amountPaid: settled.amountPaid,
-        cashierName: req.user.name
-      });
-    }).catch((e) => console.warn("[Telegram Order Payment Notify Error]:", e.code || e.message));
-
+    // Slip-only Telegram mode: POS order payments do not ping Telegram.
     return ok(res, settled, "Payment settled", 201);
   } catch (err) {
     if (err.statusCode) return fail(res, err.statusCode, err.code || "ERROR", err.message);

@@ -7,6 +7,22 @@ const { JWT_SECRET, authenticate, getActiveSubscription, getLatestPendingSubscri
 
 const router = express.Router();
 
+let restLocColsEnsured = false;
+async function ensureRestaurantLocationColumns() {
+  if (restLocColsEnsured) return;
+  try {
+    await pool.query(`
+      ALTER TABLE restaurants
+        ADD COLUMN IF NOT EXISTS latitude NUMERIC(10, 7),
+        ADD COLUMN IF NOT EXISTS longitude NUMERIC(10, 7),
+        ADD COLUMN IF NOT EXISTS google_maps_url TEXT DEFAULT ''
+    `);
+    restLocColsEnsured = true;
+  } catch (err) {
+    console.warn("[Auth] ensureRestaurantLocationColumns warning:", err.message);
+  }
+}
+
 function signUserToken(user) {
   return jwt.sign(
     { id: user.id, role: user.role, restaurantId: user.restaurant_id || null },
@@ -168,8 +184,9 @@ router.get("/me", authenticate, async (req, res, next) => {
     let pendingSubscription = null;
 
     if (req.user.restaurantId) {
+      await ensureRestaurantLocationColumns();
       const rRes = await pool.query(
-        `SELECT id, name, slug, tagline, description, phone, email, address, opening_hours, primary_color,
+        `SELECT id, name, slug, tagline, description, phone, email, address, latitude, longitude, google_maps_url, opening_hours, primary_color,
                 bakong_account_id, khqr_tag, khqr_bank_account, khqr_acquiring_bank,
                 khqr_merchant_name, khqr_merchant_city, khqr_currency, khr_exchange_rate,
                 about_title, about_title_km, about_story, about_story_km,

@@ -1952,6 +1952,24 @@
               <div><label class="block text-xs font-bold text-slate-600 mb-1">Email</label><input name="email" value="${escapeHtml(r.email)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
             </div>
             <div><label class="block text-xs font-bold text-slate-600 mb-1">Address</label><input name="address" value="${escapeHtml(r.address)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-extrabold text-slate-900 inline-flex items-center gap-1.5"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-orange-600"></i><span>Restaurant Map Location (Shown on Public Contact Page)</span></div>
+                  <div class="text-[11px] text-slate-500">Tap the map or drag the pin to place your restaurant, or paste a Google Maps share link.</div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" id="ownerUseGpsBtn" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition"><i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i><span>Use My GPS</span></button>
+                  <a id="ownerGoogleMapsPreviewLink" href="${escapeHtml(r.google_maps_url || (r.latitude && r.longitude ? `https://www.google.com/maps?q=${r.latitude},${r.longitude}` : "#"))}" target="_blank" rel="noopener" class="${(r.google_maps_url || (r.latitude && r.longitude)) ? "" : "hidden"} px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-extrabold inline-flex items-center gap-1 transition"><span>Google Maps</span><i data-lucide="external-link" class="w-3 h-3"></i></a>
+                </div>
+              </div>
+              <div id="ownerLocationMapCanvas" class="w-full h-56 rounded-2xl border border-slate-200 overflow-hidden z-0"></div>
+              <div class="grid sm:grid-cols-3 gap-3">
+                <div><label class="block text-[11px] font-bold text-slate-600 mb-1">Latitude</label><input id="ownerLatInput" name="latitude" type="number" step="any" value="${escapeHtml(r.latitude ?? "")}" placeholder="11.5564" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono" /></div>
+                <div><label class="block text-[11px] font-bold text-slate-600 mb-1">Longitude</label><input id="ownerLngInput" name="longitude" type="number" step="any" value="${escapeHtml(r.longitude ?? "")}" placeholder="104.9282" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono" /></div>
+                <div><label class="block text-[11px] font-bold text-slate-600 mb-1">Google Maps Link (optional)</label><input id="ownerMapsUrlInput" name="googleMapsUrl" value="${escapeHtml(r.google_maps_url || "")}" placeholder="https://maps.app.goo.gl/..." class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs" /></div>
+              </div>
+            </div>
           </div>
 
           <div class="border-t border-slate-100 pt-5 space-y-4">
@@ -2020,6 +2038,64 @@
       e.target.value = "";
     });
     document.getElementById("decodeKhqrStringBtn").addEventListener("click", () => { const raw = document.getElementById("pasteKhqrStringInput").value.trim(); if (raw) applyDecodedKhqr(raw); });
+    // Interactive Restaurant Location Map Picker (Leaflet + OpenStreetMap)
+    (function initOwnerMap() {
+      const mapEl = document.getElementById("ownerLocationMapCanvas");
+      const latIn = document.getElementById("ownerLatInput");
+      const lngIn = document.getElementById("ownerLngInput");
+      const urlIn = document.getElementById("ownerMapsUrlInput");
+      const previewLink = document.getElementById("ownerGoogleMapsPreviewLink");
+      if (!mapEl || !window.L) return;
+
+      const hasCoords = r.latitude !== null && r.latitude !== undefined && r.latitude !== "" && r.longitude !== null && r.longitude !== undefined && r.longitude !== "";
+      const startLat = hasCoords && Number.isFinite(Number(r.latitude)) ? Number(r.latitude) : 11.5564;
+      const startLng = hasCoords && Number.isFinite(Number(r.longitude)) ? Number(r.longitude) : 104.9282;
+
+      const map = window.L.map(mapEl).setView([startLat, startLng], hasCoords ? 15 : 13);
+      window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(map);
+      const marker = window.L.marker([startLat, startLng], { draggable: true }).addTo(map);
+
+      const syncOwnerCoords = (lat, lng, pan = true) => {
+        const nLat = Number(lat), nLng = Number(lng);
+        if (!Number.isFinite(nLat) || !Number.isFinite(nLng)) return;
+        if (latIn) latIn.value = nLat.toFixed(6);
+        if (lngIn) lngIn.value = nLng.toFixed(6);
+        marker.setLatLng([nLat, nLng]);
+        if (pan) map.setView([nLat, nLng], Math.max(map.getZoom(), 15));
+        if (previewLink) {
+          previewLink.href = (urlIn && urlIn.value.trim()) ? urlIn.value.trim() : `https://www.google.com/maps?q=${nLat.toFixed(6)},${nLng.toFixed(6)}`;
+          previewLink.classList.remove("hidden");
+        }
+      };
+
+      marker.on("dragend", () => { const p = marker.getLatLng(); syncOwnerCoords(p.lat, p.lng, false); });
+      map.on("click", (ev) => syncOwnerCoords(ev.latlng.lat, ev.latlng.lng, false));
+      const onManual = () => {
+        const la = Number(latIn?.value), lo = Number(lngIn?.value);
+        if (Number.isFinite(la) && Number.isFinite(lo)) syncOwnerCoords(la, lo, true);
+      };
+      latIn?.addEventListener("change", onManual);
+      lngIn?.addEventListener("change", onManual);
+      urlIn?.addEventListener("input", () => {
+        if (!previewLink) return;
+        const u = urlIn.value.trim();
+        if (u) { previewLink.href = u; previewLink.classList.remove("hidden"); }
+      });
+      document.getElementById("ownerUseGpsBtn")?.addEventListener("click", () => {
+        if (!navigator.geolocation) return toast("GPS not supported in this browser", "warning");
+        toast("Detecting GPS location...", "info");
+        navigator.geolocation.getCurrentPosition(
+          (pos) => { syncOwnerCoords(pos.coords.latitude, pos.coords.longitude, true); toast("Restaurant GPS pin updated", "success"); },
+          () => toast("Could not detect GPS. Tap the map to place your pin.", "warning"),
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      });
+      setTimeout(() => map.invalidateSize(), 150);
+    })();
+
     document.getElementById("restSettingsForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(e.target).entries());

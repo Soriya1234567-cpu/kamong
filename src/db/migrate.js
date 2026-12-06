@@ -15,7 +15,10 @@ async function migrate() {
         ADD COLUMN IF NOT EXISTS about_mission_km TEXT,
         ADD COLUMN IF NOT EXISTS about_hero_image TEXT,
         ADD COLUMN IF NOT EXISTS about_highlights JSONB NOT NULL DEFAULT '[]'::jsonb,
-        ADD COLUMN IF NOT EXISTS about_gallery JSONB NOT NULL DEFAULT '[]'::jsonb;
+        ADD COLUMN IF NOT EXISTS about_gallery JSONB NOT NULL DEFAULT '[]'::jsonb,
+        ADD COLUMN IF NOT EXISTS latitude NUMERIC(10, 7),
+        ADD COLUMN IF NOT EXISTS longitude NUMERIC(10, 7),
+        ADD COLUMN IF NOT EXISTS google_maps_url TEXT DEFAULT '';
     `);
     await client.query(`
       ALTER TABLE subscriptions
