@@ -87,49 +87,25 @@ async function tgApi(method, payload = {}, timeoutMs = 15000) {
 async function tgSendPhotoBuffer({ chatId, caption, replyMarkup, fileBuffer, filename }) {
   const { token } = getBotConfig();
   if (!token) return null;
-  const boundary = `----KamongTG${crypto.randomBytes(8).toString("hex")}`;
+  const ext = path.extname(filename || "").toLowerCase();
+  const mime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+  const boundary = "----KamongTG" + crypto.randomBytes(8).toString("hex");
+  const CRLF = "\r\n";
   const parts = [];
-
   const pushField = (name, val) => {
-    parts.push(
-      Buffer.from(
-        `--${boundary}
-Content-Disposition: form-data; name="${name}"
-
-${val}
-`,
-        "utf8"
-      )
-    );
+    parts.push(Buffer.from("--" + boundary + CRLF + 'Content-Disposition: form-data; name="' + name + '"' + CRLF + CRLF + val + CRLF, "utf8"));
   };
-
   pushField("chat_id", String(chatId));
   pushField("caption", String(caption));
   pushField("parse_mode", "HTML");
-  if (replyMarkup) {
-    pushField("reply_markup", JSON.stringify(replyMarkup));
-  }
-
-  parts.push(
-    Buffer.from(
-      `--${boundary}
-Content-Disposition: form-data; name="photo"; filename="${filename}"
-Content-Type: application/octet-stream
-
-`,
-      "utf8"
-    )
-  );
+  if (replyMarkup) pushField("reply_markup", JSON.stringify(replyMarkup));
+  parts.push(Buffer.from("--" + boundary + CRLF + 'Content-Disposition: form-data; name="photo"; filename="' + filename + '"' + CRLF + "Content-Type: " + mime + CRLF + CRLF, "utf8"));
   parts.push(fileBuffer);
-  parts.push(Buffer.from(`
---${boundary}--
-`, "utf8"));
-
-  const bodyBuffer = Buffer.concat(parts);
+  parts.push(Buffer.from(CRLF + "--" + boundary + "--" + CRLF, "utf8"));
   return tgHttpsRequest(`/bot${token}/sendPhoto`, {
     method: "POST",
     headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
-    bodyBuffer,
+    bodyBuffer: Buffer.concat(parts),
     timeoutMs: 25000
   });
 }
@@ -177,8 +153,7 @@ async function notifyPendingCheckoutToTelegram({ subscription, restaurant, planN
     ]
   };
 
-  await sendAdminMessage(lines.join("
-"), { reply_markup: replyMarkup });
+  await sendAdminMessage(lines.join("\n"), { reply_markup: replyMarkup });
   return true;
 }
 
@@ -201,8 +176,7 @@ async function notifyReceiptToTelegram({ subscription, restaurant, planName }) {
     subscription.payment_notes ? `Note: ${escapeTg(subscription.payment_notes)}` : ""
   ]
     .filter(Boolean)
-    .join("
-");
+    .join("\n");
 
   const replyMarkup = {
     inline_keyboard: [
@@ -250,8 +224,7 @@ async function notifyOrderPaymentToTelegram({ restaurantName, orderNumber, order
     cashierName ? `Cashier: ${escapeTg(cashierName)}` : ""
   ].filter(Boolean);
 
-  await sendAdminMessage(lines.join("
-"));
+  await sendAdminMessage(lines.join("\n"));
   return true;
 }
 
@@ -279,7 +252,7 @@ function parsePaymentAlertText(rawText) {
   const text = String(rawText || "").replace(/\s+/g, " ").trim();
   if (!text) return null;
 
-  if (/(transferred to|you paid|sent to|withdrawn|debit|purchase at)/i.test(text)) {
+  if (/\b(transferred to|you paid|sent to|withdrawn|debit|purchase at)\b/i.test(text)) {
     return null;
   }
 
@@ -287,8 +260,8 @@ function parsePaymentAlertText(rawText) {
 
   const usdPatterns = [
     /\$\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})|[0-9]+\.[0-9]{1,2})/g,
-    /USD\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/gi,
-    /([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})|[0-9]+\.[0-9]{1,2})\s*USD/gi
+    /\bUSD\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/gi,
+    /([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})|[0-9]+\.[0-9]{1,2})\s*USD\b/gi
   ];
   for (const regex of usdPatterns) {
     let m;
@@ -299,7 +272,7 @@ function parsePaymentAlertText(rawText) {
   }
 
   const khrPatterns = [
-    /KHR\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,9})/gi,
+    /\bKHR\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,9})/gi,
     /([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,9})\s*(?:KHR|៛|រៀល)/gi,
     /៛\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,9})/g
   ];
@@ -439,8 +412,7 @@ async function processPaymentAlertText(rawText, sourceLabel = "telegram_auto_mat
         `Ref: <code>${escapeTg(s.transaction_ref)}</code>`,
         `Storefront: /r/${escapeTg(s.restaurant_slug)}`,
         `Verified via: <code>${escapeTg(sourceLabel)}</code>`
-      ].join("
-")
+      ].join("\n")
     );
     return { matched: true, subscription: s };
   }

@@ -161,6 +161,39 @@ router.patch("/:id", authenticate, requireActiveSubscription, authorize("owner",
   }
 });
 
+// POST /api/v1/tables/bulk-delete — Owner deletes multiple tables (skips tables with active unpaid orders)
+router.post("/bulk-delete", authenticate, requireActiveSubscription, authorize("owner"), async (req, res, next) => {
+  try {
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = [...new Set(rawIds.map((x) => String(x || "").trim()).filter(Boolean))];
+    if (ids.length === 0) {
+      return fail(res, 400, "VALIDATION_ERROR", "Select at least one table to delete");
+    }
+    const busyRes = await pool.query(
+      `SELECT DISTINCT table_id FROM orders
+       WHERE restaurant_id = $1 AND table_id = ANY($2::uuid[]) AND status NOT IN ('paid', 'cancelled')`,
+      [req.user.restaurantId, ids]
+    );
+    const busySet = new Set(busyRes.rows.map((r) => String(r.table_id)));
+    const deletableIds = ids.filter((id) => !busySet.has(id));
+    let deletedIds = [];
+    if (deletableIds.length > 0) {
+      const delRes = await pool.query(
+        `DELETE FROM tables WHERE restaurant_id = $1 AND id = ANY($2::uuid[]) RETURNING id`,
+        [req.user.restaurantId, deletableIds]
+      );
+      deletedIds = delRes.rows.map((r) => r.id);
+    }
+    const skippedCount = busySet.size;
+    const msg = skippedCount > 0
+      ? `Deleted ${deletedIds.length} table(s). Skipped ${skippedCount} table(s) with active unpaid orders.`
+      : `Deleted ${deletedIds.length} table(s)`;
+    return ok(res, { deletedCount: deletedIds.length, skippedCount, deletedIds }, msg);
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // DELETE /api/v1/tables/:id — Owner deletes table if no unpaid order
 router.delete("/:id", authenticate, requireActiveSubscription, authorize("owner"), async (req, res, next) => {
   try {

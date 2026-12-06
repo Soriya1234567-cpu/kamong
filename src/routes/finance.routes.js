@@ -285,6 +285,35 @@ router.post(
   }
 );
 
+// POST /api/v1/expenses/bulk-delete — Owner deletes multiple expenses at once
+router.post(
+  "/expenses/bulk-delete",
+  authenticate,
+  requireActiveSubscription,
+  authorize("owner"),
+  requirePlanFeature("has_finance_reports", "Operating Expense Logging"),
+  async (req, res, next) => {
+    try {
+      const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+      const ids = [...new Set(rawIds.map((x) => String(x || "").trim()).filter(Boolean))];
+      if (ids.length === 0) {
+        return fail(res, 400, "VALIDATION_ERROR", "Select at least one expense to delete");
+      }
+      const { rows } = await pool.query(
+        `DELETE FROM expenses WHERE restaurant_id = $1 AND id = ANY($2::uuid[]) RETURNING id`,
+        [req.user.restaurantId, ids]
+      );
+      return ok(
+        res,
+        { deletedCount: rows.length, deletedIds: rows.map((r) => r.id) },
+        `Deleted ${rows.length} expense(s)`
+      );
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
 // DELETE /api/v1/expenses/:id
 router.delete(
   "/expenses/:id",

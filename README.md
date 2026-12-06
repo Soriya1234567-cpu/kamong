@@ -1,14 +1,8 @@
-# Kamong (កម្ម៉ង់) v6.2 — Post-Payment Onboarding & Bulk Excel Import
+# Kamong (កម្ម៉ង់) v6.9 — Filters, Multi-Select & Bulk Delete Across All Data Tabs
 
-## What's New in v6.2
-1. **Post-Payment Welcome Banner & 5-Step Launch Checklist:** Immediately after subscription payment or a 100% promo activation (`BEYOURLOVE`), restaurant owners see a welcome card with their `/r/:slug` website link and a 5-step setup checklist (`Restaurant Profile & KHQR`, `Menu Items`, `Tables & QR Cards`, `About Page`, `Staff Accounts`).
-2. **Download Example Excel + Bulk Import (`.xlsx` & `.csv`):** Available on **Menu & Food Photos**, **Tables & QR Codes**, **Inventory & Alerts**, and **Operating Expenses**. Each downloadable `.xlsx` template includes formatted headers, Khmer UTF-8 support, and pre-filled sample rows. Defaults to **Update Existing + Add New** (with optional **Skip Duplicates Only**) and imports valid rows while reporting any row errors clearly.
-
-## Deploy on AWS EC2
-```bash
-cd ~/kamong
-git pull origin main
-npm install --omit=dev
-npm run db:migrate
-pm2 restart kamong-saas --update-env
-```
+## What's New in v6.9
+1. **Menu & Food Photos (`owner-menu`):** Live search (EN/Khmer), Category & Status filters, row checkboxes, **Select All (Visible)** checkbox, and **Delete Selected (N)** powered by `POST /api/v1/menu/bulk-delete`.
+2. **Tables & QR Codes (`owner-tables`):** Table search, Available/Occupied filter, card checkboxes, **Select All**, and **Delete Selected (N)** powered by `POST /api/v1/tables/bulk-delete` (safely skips tables with active unpaid orders).
+3. **Inventory & Alerts (`owner-inventory`):** Search, Low-Stock/OK filter, row checkboxes, **Select All**, and **Delete Selected (N)** powered by `POST /api/v1/inventory/bulk-delete`.
+4. **Operating Expenses (`owner-expenses`):** Search, Category & Date Range filters with live filtered total, row checkboxes, **Select All**, and **Delete Selected (N)** powered by `POST /api/v1/expenses/bulk-delete`.
+5. **Includes all v6.8 fixes:** Profit & Analytics (`/reports/profit-summary`), About Page Builder, Menu Edit Modal, mobile/tablet sidebar drawer, and IPv4 Telegram Bot photo & alert delivery.

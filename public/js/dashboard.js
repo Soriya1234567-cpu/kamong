@@ -813,6 +813,10 @@
   async function renderOwnerMenu(el) {
     const items = (await request("/menu")).data || [];
     let uploadedPhotoUrl = "";
+    const selectedIds = new Set();
+    let searchTerm = "";
+    let filterCat = "all";
+    let filterStatus = "all";
 
     el.innerHTML = `
       <div class="space-y-5">
@@ -851,37 +855,162 @@
           <button type="submit" class="px-6 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs inline-flex items-center gap-1.5 shadow-sm transition"><i data-lucide="plus" class="w-4 h-4"></i><span>${escapeHtml(t("btn_create_item"))}</span></button>
         </form>
 
+        <!-- Filter & Bulk Select Toolbar -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 flex-1">
+            <div class="relative flex-1 min-w-[180px] max-w-xs">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="menuFilterSearch" type="text" placeholder="Search dish (EN / Khmer)..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold focus:bg-white" />
+            </div>
+            <select id="menuFilterCategory" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
+              <option value="all">All Categories</option>
+              <option value="mains">Mains</option>
+              <option value="drinks">Drinks</option>
+              <option value="sides">Sides</option>
+              <option value="desserts">Desserts</option>
+            </select>
+            <select id="menuFilterStatus" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
+              <option value="all">All Status</option>
+              <option value="available">Available</option>
+              <option value="sold_out">Sold Out</option>
+            </select>
+            <span id="menuFilterCount" class="text-xs font-bold text-slate-500 px-1"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="menuClearSelectionBtn" class="hidden px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">Clear</button>
+            <button type="button" id="menuBulkDeleteBtn" disabled class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span id="menuBulkDeleteLabel">Delete Selected (0)</span>
+            </button>
+          </div>
+        </div>
+
         <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="w-full min-w-[700px] text-sm text-left">
+            <table class="w-full min-w-[740px] text-sm text-left">
               <thead class="bg-slate-50 text-xs uppercase text-slate-500 font-extrabold">
-                <tr><th class="px-5 py-3.5">Photo & Dish</th><th class="px-5 py-3.5">Category</th><th class="px-5 py-3.5">Price</th><th class="px-5 py-3.5">Unit Cost</th><th class="px-5 py-3.5">Status</th><th class="px-5 py-3.5 text-right">Actions</th></tr>
+                <tr>
+                  <th class="px-4 py-3.5 w-10"><input type="checkbox" id="menuSelectAll" aria-label="Select all visible menu items" class="w-4 h-4 rounded accent-orange-500 cursor-pointer" /></th>
+                  <th class="px-4 py-3.5">Photo & Dish</th>
+                  <th class="px-4 py-3.5">Category</th>
+                  <th class="px-4 py-3.5">Price</th>
+                  <th class="px-4 py-3.5">Unit Cost</th>
+                  <th class="px-4 py-3.5">Status</th>
+                  <th class="px-5 py-3.5 text-right">Actions</th>
+                </tr>
               </thead>
-              <tbody class="divide-y divide-slate-100">
-                ${items.length === 0 ? `<tr><td colspan="6" class="px-5 py-10 text-center text-slate-400 font-semibold">No menu items yet. Add your first dish above.</td></tr>`
-                : items.map((m) => `
-                  <tr class="hover:bg-slate-50/70 transition">
-                    <td class="px-5 py-3.5">
-                      <div class="flex items-center gap-3">
-                        <img src="${escapeHtml(m.imageUrl || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=160&q=60")}" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0" />
-                        <div><div class="font-extrabold text-slate-900">${escapeHtml(m.name)}</div><div class="text-xs text-slate-500">${escapeHtml(m.nameKm || "")}</div></div>
-                      </div>
-                    </td>
-                    <td class="px-5 py-3.5 uppercase text-xs font-bold text-slate-500">${escapeHtml(m.category)}</td>
-                    <td class="px-5 py-3.5 font-black text-orange-600">${money(m.price)}</td>
-                    <td class="px-5 py-3.5 text-slate-500">${money(m.unitCost)}</td>
-                    <td class="px-5 py-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${m.isAvailable ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}">${m.isAvailable ? "Available" : "Sold Out"}</span></td>
-                    <td class="px-5 py-3.5 text-right space-x-1.5 whitespace-nowrap">
-                      <button type="button" data-edit-menu="${escapeHtml(m.id)}" class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold transition">Edit</button>
-                      <button type="button" data-toggle-menu="${escapeHtml(m.id)}:${!m.isAvailable}" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">${m.isAvailable ? "Sold Out" : "Available"}</button>
-                      <button type="button" data-del-menu="${escapeHtml(m.id)}" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition">Delete</button>
-                    </td>
-                  </tr>`).join("")}
-              </tbody>
+              <tbody id="menuTableBody" class="divide-y divide-slate-100"></tbody>
             </table>
           </div>
         </div>
       </div>`;
+
+    function getFilteredMenu() {
+      const q = searchTerm.trim().toLowerCase();
+      return items.filter((m) => {
+        if (filterCat !== "all" && String(m.category).toLowerCase() !== filterCat) return false;
+        if (filterStatus === "available" && !m.isAvailable) return false;
+        if (filterStatus === "sold_out" && m.isAvailable) return false;
+        if (q) {
+          const hay = `${m.name || ""} ${m.nameKm || ""} ${m.description || ""} ${m.category || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function syncMenuBulkBar(filtered) {
+      const count = selectedIds.size;
+      const delBtn = document.getElementById("menuBulkDeleteBtn");
+      const delLbl = document.getElementById("menuBulkDeleteLabel");
+      const clrBtn = document.getElementById("menuClearSelectionBtn");
+      const selAll = document.getElementById("menuSelectAll");
+      const cntEl = document.getElementById("menuFilterCount");
+      if (cntEl) cntEl.textContent = `Showing ${filtered.length} of ${items.length}`;
+      if (delBtn) delBtn.disabled = count === 0;
+      if (delLbl) delLbl.textContent = `Delete Selected (${count})`;
+      if (clrBtn) clrBtn.classList.toggle("hidden", count === 0);
+      if (selAll) {
+        const allVisSelected = filtered.length > 0 && filtered.every((m) => selectedIds.has(String(m.id)));
+        const someVisSelected = filtered.some((m) => selectedIds.has(String(m.id)));
+        selAll.checked = allVisSelected;
+        selAll.indeterminate = someVisSelected && !allVisSelected;
+      }
+    }
+
+    function renderMenuRows() {
+      const tbody = document.getElementById("menuTableBody");
+      if (!tbody) return;
+      const filtered = getFilteredMenu();
+      tbody.innerHTML = filtered.length === 0
+        ? `<tr><td colspan="7" class="px-5 py-10 text-center text-slate-400 font-semibold">${items.length === 0 ? "No menu items yet. Add your first dish above." : "No dishes match your current filter."}</td></tr>`
+        : filtered.map((m) => {
+            const isSel = selectedIds.has(String(m.id));
+            return `
+              <tr class="${isSel ? "bg-orange-50/60" : "hover:bg-slate-50/70"} transition">
+                <td class="px-4 py-3.5"><input type="checkbox" data-sel-menu="${escapeHtml(m.id)}" ${isSel ? "checked" : ""} class="w-4 h-4 rounded accent-orange-500 cursor-pointer" /></td>
+                <td class="px-4 py-3.5">
+                  <div class="flex items-center gap-3">
+                    <img src="${escapeHtml(m.imageUrl || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=160&q=60")}" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0" />
+                    <div><div class="font-extrabold text-slate-900">${escapeHtml(m.name)}</div><div class="text-xs text-slate-500">${escapeHtml(m.nameKm || "")}</div></div>
+                  </div>
+                </td>
+                <td class="px-4 py-3.5 uppercase text-xs font-bold text-slate-500">${escapeHtml(m.category)}</td>
+                <td class="px-4 py-3.5 font-black text-orange-600">${money(m.price)}</td>
+                <td class="px-4 py-3.5 text-slate-500">${money(m.unitCost)}</td>
+                <td class="px-4 py-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${m.isAvailable ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}">${m.isAvailable ? "Available" : "Sold Out"}</span></td>
+                <td class="px-5 py-3.5 text-right space-x-1.5 whitespace-nowrap">
+                  <button type="button" data-edit-menu="${escapeHtml(m.id)}" class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold transition">Edit</button>
+                  <button type="button" data-toggle-menu="${escapeHtml(m.id)}:${!m.isAvailable}" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">${m.isAvailable ? "Sold Out" : "Available"}</button>
+                  <button type="button" data-del-menu="${escapeHtml(m.id)}" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition">Delete</button>
+                </td>
+              </tr>`;
+          }).join("");
+
+      tbody.querySelectorAll("[data-sel-menu]").forEach((cb) => cb.addEventListener("change", () => {
+        const id = String(cb.getAttribute("data-sel-menu"));
+        if (cb.checked) selectedIds.add(id); else selectedIds.delete(id);
+        renderMenuRows();
+      }));
+      tbody.querySelectorAll("[data-edit-menu]").forEach((btn) => btn.addEventListener("click", () => {
+        const item = items.find((i) => String(i.id) === String(btn.getAttribute("data-edit-menu")));
+        if (item) openEditMenuModal(item);
+      }));
+      tbody.querySelectorAll("[data-toggle-menu]").forEach((btn) => btn.addEventListener("click", async () => {
+        const [id, nextAvail] = btn.getAttribute("data-toggle-menu").split(":");
+        try { await request(`/menu/${id}`, { method: "PATCH", body: { isAvailable: nextAvail === "true" } }); toast("Availability updated", "success"); selectTab("owner-menu"); }
+        catch (err) { toast(err.message, "error"); }
+      }));
+      tbody.querySelectorAll("[data-del-menu]").forEach((btn) => btn.addEventListener("click", async () => {
+        if (!confirm("Delete this menu item?")) return;
+        try { await request(`/menu/${btn.getAttribute("data-del-menu")}`, { method: "DELETE" }); toast("Menu item deleted", "info"); selectTab("owner-menu"); }
+        catch (err) { toast(err.message, "error"); }
+      }));
+
+      syncMenuBulkBar(filtered);
+    }
+
+    renderMenuRows();
+
+    document.getElementById("menuFilterSearch")?.addEventListener("input", (e) => { searchTerm = e.target.value; renderMenuRows(); });
+    document.getElementById("menuFilterCategory")?.addEventListener("change", (e) => { filterCat = e.target.value; renderMenuRows(); });
+    document.getElementById("menuFilterStatus")?.addEventListener("change", (e) => { filterStatus = e.target.value; renderMenuRows(); });
+    document.getElementById("menuSelectAll")?.addEventListener("change", (e) => {
+      const filtered = getFilteredMenu();
+      filtered.forEach((m) => { if (e.target.checked) selectedIds.add(String(m.id)); else selectedIds.delete(String(m.id)); });
+      renderMenuRows();
+    });
+    document.getElementById("menuClearSelectionBtn")?.addEventListener("click", () => { selectedIds.clear(); renderMenuRows(); });
+    document.getElementById("menuBulkDeleteBtn")?.addEventListener("click", async () => {
+      const ids = Array.from(selectedIds);
+      if (ids.length === 0) return;
+      if (!confirm(`Delete ${ids.length} selected menu item(s)? This cannot be undone.`)) return;
+      try {
+        const res = await request("/menu/bulk-delete", { method: "POST", body: { ids } });
+        toast(res.message || `Deleted ${ids.length} menu item(s)`, "info");
+        selectTab("owner-menu");
+      } catch (err) { toast(err.message, "error"); }
+    });
 
     document.getElementById("newMenuPhotoFile")?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0]; if (!file) return;
@@ -905,21 +1034,6 @@
       try { await request("/menu", { method: "POST", body }); toast("Menu item created", "success"); selectTab("owner-menu"); }
       catch (err) { toast(err.message, "error"); }
     });
-
-    el.querySelectorAll("[data-edit-menu]").forEach((btn) => btn.addEventListener("click", () => {
-      const item = items.find((i) => String(i.id) === String(btn.getAttribute("data-edit-menu")));
-      if (item) openEditMenuModal(item);
-    }));
-    el.querySelectorAll("[data-toggle-menu]").forEach((btn) => btn.addEventListener("click", async () => {
-      const [id, nextAvail] = btn.getAttribute("data-toggle-menu").split(":");
-      try { await request(`/menu/${id}`, { method: "PATCH", body: { isAvailable: nextAvail === "true" } }); toast("Availability updated", "success"); selectTab("owner-menu"); }
-      catch (err) { toast(err.message, "error"); }
-    }));
-    el.querySelectorAll("[data-del-menu]").forEach((btn) => btn.addEventListener("click", async () => {
-      if (!confirm("Delete this menu item?")) return;
-      try { await request(`/menu/${btn.getAttribute("data-del-menu")}`, { method: "DELETE" }); toast("Menu item deleted", "info"); selectTab("owner-menu"); }
-      catch (err) { toast(err.message, "error"); }
-    }));
   }
 
   function openEditMenuModal(item) {
@@ -990,36 +1104,145 @@
   async function renderOwnerTables(el) {
     const baseParam = encodeURIComponent(getOrigin());
     const { restaurantName, restaurantSlug, tables } = (await request(`/qr/tables/batch?baseUrl=${baseParam}`)).data;
+    const selectedIds = new Set();
+    let searchTerm = "";
+    let filterStatus = "all";
 
-    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Tables Bulk Excel</span>${renderExcelToolbar("tables", "owner-tables")}</div>
-      <div class="flex flex-wrap items-end justify-between gap-4 bg-white rounded-3xl border border-slate-200 p-5">
-        <form id="addTableForm" class="flex flex-wrap items-end gap-3">
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Table Number</label><input name="tableNumber" required placeholder="e.g. T09" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-          <div><label class="block text-xs font-bold text-slate-600 mb-1">Seats</label><input name="seats" type="number" min="1" max="20" value="4" required class="w-24 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-          <button type="submit" class="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs">+ Add Table</button>
-        </form>
-        <button id="openPrintQrSheetBtn" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs inline-flex items-center gap-2 transition"><i data-lucide="printer" class="w-4 h-4"></i><span>${escapeHtml(t("btn_print_qr_cards"))} (${tables.length})</span></button>
-      </div>
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        ${tables.map((tb) => `
-          <div class="bg-white rounded-3xl border border-slate-200 p-5 space-y-3 text-center shadow-sm">
-            <div class="flex items-center justify-between"><div class="text-xl font-black text-slate-900">${escapeHtml(tb.tableNumber)}</div><span class="px-2.5 py-1 rounded-full text-xs font-bold ${tb.status === "available" ? "bg-emerald-100 text-emerald-700" : "bg-orange-100 text-orange-700"}">${escapeHtml(tb.status)}</span></div>
-            <div class="w-40 h-40 mx-auto rounded-2xl border-2 border-slate-100 p-2 bg-white flex items-center justify-center"><img src="${tb.qrDataUrl}" alt="Table ${escapeHtml(tb.tableNumber)}" class="w-full h-full object-contain rounded-lg" /></div>
-            <div class="text-xs text-slate-500 font-semibold">${tb.seats} seats • Open: ${tb.openOrders}</div>
-            <div class="flex gap-1.5">
-              <a href="/api/v1/qr/table?restaurant=${encodeURIComponent(restaurantSlug)}&table=${encodeURIComponent(tb.tableNumber)}&baseUrl=${baseParam}&download=true" class="flex-1 text-center py-2 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-extrabold">PNG</a>
-              <a href="${escapeHtml(tb.url)}" target="_blank" class="flex-1 text-center py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-orange-600">Menu</a>
-              <button data-del-table="${tb.id}" class="px-2.5 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Del</button>
+    el.innerHTML = `
+      <div class="space-y-5">
+        <div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm">
+          <span class="text-xs font-black uppercase tracking-wide text-slate-700">Tables Bulk Excel</span>
+          ${renderExcelToolbar("tables", "owner-tables")}
+        </div>
+
+        <div class="flex flex-wrap items-end justify-between gap-4 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
+          <form id="addTableForm" class="flex flex-wrap items-end gap-3">
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Table Number</label><input name="tableNumber" required placeholder="e.g. T09" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-600 mb-1">Seats</label><input name="seats" type="number" min="1" max="20" value="4" required class="w-24 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs transition">+ Add Table</button>
+          </form>
+          <button type="button" id="openPrintQrSheetBtn" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs inline-flex items-center gap-2 transition"><i data-lucide="printer" class="w-4 h-4"></i><span>${escapeHtml(t("btn_print_qr_cards"))} (${tables.length})</span></button>
+        </div>
+
+        <!-- Filter & Bulk Select Bar -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2.5 flex-1">
+            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer">
+              <input type="checkbox" id="tablesSelectAll" class="w-4 h-4 rounded accent-orange-500 cursor-pointer" />
+              <span>Select All</span>
+            </label>
+            <div class="relative flex-1 min-w-[160px] max-w-xs">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="tablesFilterSearch" type="text" placeholder="Search table (e.g. T01)..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold focus:bg-white" />
             </div>
-          </div>`).join("")}
+            <select id="tablesFilterStatus" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
+              <option value="all">All Status</option>
+              <option value="available">Available</option>
+              <option value="occupied">Occupied</option>
+            </select>
+            <span id="tablesFilterCount" class="text-xs font-bold text-slate-500"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="tablesClearSelBtn" class="hidden px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Clear</button>
+            <button type="button" id="tablesBulkDeleteBtn" disabled class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span id="tablesBulkDeleteLabel">Delete Selected (0)</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="tablesCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"></div>
       </div>`;
 
-    document.getElementById("addTableForm").addEventListener("submit", async (e) => { e.preventDefault(); try { await request("/tables", { method: "POST", body: Object.fromEntries(new FormData(e.target).entries()) }); toast("Table created", "success"); selectTab("owner-tables"); } catch (err) { toast(err.message, "error"); } });
-    document.getElementById("openPrintQrSheetBtn").addEventListener("click", () => {
+    function getFilteredTables() {
+      const q = searchTerm.trim().toLowerCase();
+      return tables.filter((tb) => {
+        if (filterStatus !== "all" && String(tb.status).toLowerCase() !== filterStatus) return false;
+        if (q && !String(tb.tableNumber || "").toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function renderTableCards() {
+      const grid = document.getElementById("tablesCardsGrid");
+      if (!grid) return;
+      const filtered = getFilteredTables();
+      grid.innerHTML = filtered.length === 0
+        ? `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-10 text-center text-sm font-semibold text-slate-400">${tables.length === 0 ? "No tables yet. Add one above or import from Excel." : "No tables match your filter."}</div>`
+        : filtered.map((tb) => {
+            const isSel = selectedIds.has(String(tb.id));
+            return `
+              <div class="bg-white rounded-3xl border-2 ${isSel ? "border-orange-400 bg-orange-50/30" : "border-slate-200"} p-5 space-y-3 text-center shadow-sm transition">
+                <div class="flex items-center justify-between gap-2">
+                  <label class="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" data-sel-table="${escapeHtml(tb.id)}" ${isSel ? "checked" : ""} class="w-4 h-4 rounded accent-orange-500 cursor-pointer" />
+                    <span class="text-xl font-black text-slate-900">${escapeHtml(tb.tableNumber)}</span>
+                  </label>
+                  <span class="px-2.5 py-1 rounded-full text-xs font-bold ${tb.status === "available" ? "bg-emerald-100 text-emerald-700" : "bg-orange-100 text-orange-700"}">${escapeHtml(tb.status)}</span>
+                </div>
+                <div class="w-40 h-40 mx-auto rounded-2xl border-2 border-slate-100 p-2 bg-white flex items-center justify-center"><img src="${tb.qrDataUrl}" alt="Table ${escapeHtml(tb.tableNumber)}" class="w-full h-full object-contain rounded-lg" /></div>
+                <div class="text-xs text-slate-500 font-semibold">${tb.seats} seats • Open: ${tb.openOrders}</div>
+                <div class="flex gap-1.5">
+                  <a href="/api/v1/qr/table?restaurant=${encodeURIComponent(restaurantSlug)}&table=${encodeURIComponent(tb.tableNumber)}&baseUrl=${baseParam}&download=true" class="flex-1 text-center py-2 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-extrabold">PNG</a>
+                  <a href="${escapeHtml(tb.url)}" target="_blank" class="flex-1 text-center py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-orange-600">Menu</a>
+                  <button type="button" data-del-table="${escapeHtml(tb.id)}" class="px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold">Del</button>
+                </div>
+              </div>`;
+          }).join("");
+
+      const cnt = selectedIds.size;
+      const delBtn = document.getElementById("tablesBulkDeleteBtn");
+      const delLbl = document.getElementById("tablesBulkDeleteLabel");
+      const clrBtn = document.getElementById("tablesClearSelBtn");
+      const selAll = document.getElementById("tablesSelectAll");
+      const fc = document.getElementById("tablesFilterCount");
+      if (fc) fc.textContent = `Showing ${filtered.length} of ${tables.length}`;
+      if (delBtn) delBtn.disabled = cnt === 0;
+      if (delLbl) delLbl.textContent = `Delete Selected (${cnt})`;
+      if (clrBtn) clrBtn.classList.toggle("hidden", cnt === 0);
+      if (selAll) {
+        const allVis = filtered.length > 0 && filtered.every((tb) => selectedIds.has(String(tb.id)));
+        const someVis = filtered.some((tb) => selectedIds.has(String(tb.id)));
+        selAll.checked = allVis;
+        selAll.indeterminate = someVis && !allVis;
+      }
+
+      grid.querySelectorAll("[data-sel-table]").forEach((cb) => cb.addEventListener("change", () => {
+        const id = String(cb.getAttribute("data-sel-table"));
+        if (cb.checked) selectedIds.add(id); else selectedIds.delete(id);
+        renderTableCards();
+      }));
+      grid.querySelectorAll("[data-del-table]").forEach((btn) => btn.addEventListener("click", async () => {
+        if (!confirm("Delete this table?")) return;
+        try { await request(`/tables/${btn.getAttribute("data-del-table")}`, { method: "DELETE" }); toast("Table deleted", "info"); selectTab("owner-tables"); }
+        catch (err) { toast(err.message, "error"); }
+      }));
+    }
+
+    renderTableCards();
+
+    document.getElementById("tablesFilterSearch")?.addEventListener("input", (e) => { searchTerm = e.target.value; renderTableCards(); });
+    document.getElementById("tablesFilterStatus")?.addEventListener("change", (e) => { filterStatus = e.target.value; renderTableCards(); });
+    document.getElementById("tablesSelectAll")?.addEventListener("change", (e) => {
+      getFilteredTables().forEach((tb) => { if (e.target.checked) selectedIds.add(String(tb.id)); else selectedIds.delete(String(tb.id)); });
+      renderTableCards();
+    });
+    document.getElementById("tablesClearSelBtn")?.addEventListener("click", () => { selectedIds.clear(); renderTableCards(); });
+    document.getElementById("tablesBulkDeleteBtn")?.addEventListener("click", async () => {
+      const ids = Array.from(selectedIds);
+      if (!ids.length || !confirm(`Delete ${ids.length} selected table(s)? Tables with active unpaid orders will be safely skipped.`)) return;
+      try {
+        const res = await request("/tables/bulk-delete", { method: "POST", body: { ids } });
+        toast(res.message || `Deleted ${ids.length} table(s)`, "info");
+        selectTab("owner-tables");
+      } catch (err) { toast(err.message, "error"); }
+    });
+
+    document.getElementById("addTableForm")?.addEventListener("submit", async (e) => { e.preventDefault(); try { await request("/tables", { method: "POST", body: Object.fromEntries(new FormData(e.target).entries()) }); toast("Table created", "success"); selectTab("owner-tables"); } catch (err) { toast(err.message, "error"); } });
+    document.getElementById("openPrintQrSheetBtn")?.addEventListener("click", () => {
       document.getElementById("qrSheetPrintArea").innerHTML = tables.map((tb) => `<div class="qr-tent-card rounded-3xl border-2 border-slate-900 p-5 text-center space-y-3 bg-white"><div class="text-xs font-black uppercase tracking-widest text-orange-600">${escapeHtml(restaurantName)}</div><div class="text-3xl font-black text-slate-900">TABLE ${escapeHtml(tb.tableNumber)}</div><div class="w-48 h-48 mx-auto p-2 rounded-2xl border border-slate-200 bg-white"><img src="${tb.qrDataUrl}" class="w-full h-full object-contain" /></div><div class="text-xs font-extrabold text-slate-800">Scan with your phone camera to order</div><div class="text-[10px] font-semibold text-slate-400">Powered by Kamong</div></div>`).join("");
       const m = document.getElementById("qrSheetModal"); m.classList.remove("hidden"); m.classList.add("flex");
     });
-    el.querySelectorAll("[data-del-table]").forEach((btn) => btn.addEventListener("click", async () => { if (!confirm("Delete this table?")) return; try { await request(`/tables/${btn.getAttribute("data-del-table")}`, { method: "DELETE" }); toast("Table deleted", "info"); selectTab("owner-tables"); } catch (err) { toast(err.message, "error"); } }));
   }
 
   // ==================== 8. OWNER EDITABLE ABOUT PAGE BUILDER (Gated by Active Subscription) ====================
@@ -1191,35 +1414,301 @@
 
   // ==================== 9. INVENTORY, 10. EXPENSES, 11. RESERVATIONS, 12. STAFF ====================
   async function renderOwnerInventory(el) {
-    const { items, lowStockCount } = (await request("/inventory")).data;
-    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Inventory Bulk Excel</span>${renderExcelToolbar("inventory", "owner-inventory")}</div>
-      <form id="addInvForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
-        <input name="itemName" required placeholder="Ingredient Name *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-        <input name="unit" required placeholder="Unit (kg, pcs)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-        <input name="currentStock" type="number" step="0.1" min="0" required placeholder="Stock" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-        <input name="reorderLevel" type="number" step="0.1" min="0" required placeholder="Reorder Lvl" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-        <button type="submit" class="py-2.5 rounded-xl bg-orange-500 text-white font-extrabold text-xs">+ Add Stock</button>
-      </form>
-      ${lowStockCount > 0 ? `<div class="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-xs font-extrabold text-rose-700 flex items-center gap-2"><i data-lucide="alert-triangle" class="w-4 h-4"></i><span>${lowStockCount} ingredient(s) are at or below reorder level.</span></div>` : ""}
-      <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden"><table class="w-full text-sm text-left"><thead class="bg-slate-50 text-xs uppercase text-slate-500 font-extrabold"><tr><th class="px-5 py-3">Ingredient</th><th class="px-5 py-3">Stock</th><th class="px-5 py-3">Reorder</th><th class="px-5 py-3">Status</th><th class="px-5 py-3 text-right">Adjust</th></tr></thead><tbody class="divide-y divide-slate-100">${items.map((i) => `<tr><td class="px-5 py-3 font-extrabold">${escapeHtml(i.itemName)}</td><td class="px-5 py-3 font-black">${i.currentStock} ${escapeHtml(i.unit)}</td><td class="px-5 py-3 text-slate-500">${i.reorderLevel} ${escapeHtml(i.unit)}</td><td class="px-5 py-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${i.isLowStock ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}">${i.isLowStock ? "LOW STOCK" : "OK"}</span></td><td class="px-5 py-3 text-right space-x-1"><button data-inv-delta="${i.id}:-1" class="px-2.5 py-1 rounded-lg bg-slate-100 font-black text-xs">-1</button><button data-inv-delta="${i.id}:5" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-700 font-black text-xs">+5</button><button data-inv-del="${i.id}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 font-bold text-xs">Del</button></td></tr>`).join("")}</tbody></table></div>`;
-    document.getElementById("addInvForm").addEventListener("submit", async (e) => { e.preventDefault(); try { await request("/inventory", { method: "POST", body: Object.fromEntries(new FormData(e.target).entries()) }); toast("Added", "success"); selectTab("owner-inventory"); } catch (err) { toast(err.message, "error"); } });
-    el.querySelectorAll("[data-inv-delta]").forEach((b) => b.addEventListener("click", async () => { const [id, d] = b.getAttribute("data-inv-delta").split(":"); try { await request(`/inventory/${id}`, { method: "PATCH", body: { stockDelta: Number(d) } }); selectTab("owner-inventory"); } catch (err) { toast(err.message, "error"); } }));
-    el.querySelectorAll("[data-inv-del]").forEach((b) => b.addEventListener("click", async () => { try { await request(`/inventory/${b.getAttribute("data-inv-del")}`, { method: "DELETE" }); selectTab("owner-inventory"); } catch (err) { toast(err.message, "error"); } }));
+    const { items = [], lowStockCount = 0 } = (await request("/inventory")).data || {};
+    const selectedIds = new Set();
+    let searchTerm = "";
+    let filterStock = "all";
+
+    el.innerHTML = `
+      <div class="space-y-5">
+        <div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm">
+          <span class="text-xs font-black uppercase tracking-wide text-slate-700">Inventory Bulk Excel</span>
+          ${renderExcelToolbar("inventory", "owner-inventory")}
+        </div>
+
+        <form id="addInvForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end shadow-sm">
+          <input name="itemName" required placeholder="Ingredient Name *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          <input name="unit" required placeholder="Unit (kg, pcs)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          <input name="currentStock" type="number" step="0.1" min="0" required placeholder="Stock" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          <input name="reorderLevel" type="number" step="0.1" min="0" required placeholder="Reorder Lvl" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          <button type="submit" class="py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs transition">+ Add Stock</button>
+        </form>
+
+        ${lowStockCount > 0 ? `<div class="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-xs font-extrabold text-rose-700 flex items-center gap-2"><i data-lucide="alert-triangle" class="w-4 h-4"></i><span>${lowStockCount} ingredient(s) are at or below reorder level.</span></div>` : ""}
+
+        <!-- Filter & Bulk Select Toolbar -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 flex-1">
+            <div class="relative flex-1 min-w-[180px] max-w-xs">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="invFilterSearch" type="text" placeholder="Search ingredient or unit..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold focus:bg-white" />
+            </div>
+            <select id="invFilterStock" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
+              <option value="all">All Stock Levels</option>
+              <option value="low">Low Stock Only</option>
+              <option value="ok">Healthy (OK)</option>
+            </select>
+            <span id="invFilterCount" class="text-xs font-bold text-slate-500"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="invClearSelBtn" class="hidden px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Clear</button>
+            <button type="button" id="invBulkDeleteBtn" disabled class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span id="invBulkDeleteLabel">Delete Selected (0)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[660px] text-sm text-left">
+              <thead class="bg-slate-50 text-xs uppercase text-slate-500 font-extrabold">
+                <tr>
+                  <th class="px-4 py-3.5 w-10"><input type="checkbox" id="invSelectAll" class="w-4 h-4 rounded accent-orange-500 cursor-pointer" /></th>
+                  <th class="px-4 py-3.5">Ingredient</th>
+                  <th class="px-4 py-3.5">Stock</th>
+                  <th class="px-4 py-3.5">Reorder</th>
+                  <th class="px-4 py-3.5">Status</th>
+                  <th class="px-5 py-3.5 text-right">Adjust</th>
+                </tr>
+              </thead>
+              <tbody id="invTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+
+    function getFilteredInv() {
+      const q = searchTerm.trim().toLowerCase();
+      return items.filter((i) => {
+        if (filterStock === "low" && !i.isLowStock) return false;
+        if (filterStock === "ok" && i.isLowStock) return false;
+        if (q && !`${i.itemName || ""} ${i.unit || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function renderInvRows() {
+      const tbody = document.getElementById("invTableBody");
+      if (!tbody) return;
+      const filtered = getFilteredInv();
+      tbody.innerHTML = filtered.length === 0
+        ? `<tr><td colspan="6" class="px-5 py-10 text-center text-slate-400 font-semibold">${items.length === 0 ? "No inventory items yet." : "No ingredients match your filter."}</td></tr>`
+        : filtered.map((i) => {
+            const isSel = selectedIds.has(String(i.id));
+            return `
+              <tr class="${isSel ? "bg-orange-50/60" : "hover:bg-slate-50/70"} transition">
+                <td class="px-4 py-3.5"><input type="checkbox" data-sel-inv="${escapeHtml(i.id)}" ${isSel ? "checked" : ""} class="w-4 h-4 rounded accent-orange-500 cursor-pointer" /></td>
+                <td class="px-4 py-3.5 font-extrabold">${escapeHtml(i.itemName)}</td>
+                <td class="px-4 py-3.5 font-black">${i.currentStock} ${escapeHtml(i.unit)}</td>
+                <td class="px-4 py-3.5 text-slate-500">${i.reorderLevel} ${escapeHtml(i.unit)}</td>
+                <td class="px-4 py-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-bold ${i.isLowStock ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}">${i.isLowStock ? "LOW STOCK" : "OK"}</span></td>
+                <td class="px-5 py-3.5 text-right space-x-1 whitespace-nowrap">
+                  <button type="button" data-inv-delta="${escapeHtml(i.id)}:-1" class="px-2.5 py-1 rounded-lg bg-slate-100 font-black text-xs">-1</button>
+                  <button type="button" data-inv-delta="${escapeHtml(i.id)}:5" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-700 font-black text-xs">+5</button>
+                  <button type="button" data-inv-del="${escapeHtml(i.id)}" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 font-bold text-xs">Del</button>
+                </td>
+              </tr>`;
+          }).join("");
+
+      const cnt = selectedIds.size;
+      const delBtn = document.getElementById("invBulkDeleteBtn");
+      const delLbl = document.getElementById("invBulkDeleteLabel");
+      const clrBtn = document.getElementById("invClearSelBtn");
+      const selAll = document.getElementById("invSelectAll");
+      const fc = document.getElementById("invFilterCount");
+      if (fc) fc.textContent = `Showing ${filtered.length} of ${items.length}`;
+      if (delBtn) delBtn.disabled = cnt === 0;
+      if (delLbl) delLbl.textContent = `Delete Selected (${cnt})`;
+      if (clrBtn) clrBtn.classList.toggle("hidden", cnt === 0);
+      if (selAll) {
+        const allVis = filtered.length > 0 && filtered.every((i) => selectedIds.has(String(i.id)));
+        const someVis = filtered.some((i) => selectedIds.has(String(i.id)));
+        selAll.checked = allVis;
+        selAll.indeterminate = someVis && !allVis;
+      }
+
+      tbody.querySelectorAll("[data-sel-inv]").forEach((cb) => cb.addEventListener("change", () => {
+        const id = String(cb.getAttribute("data-sel-inv"));
+        if (cb.checked) selectedIds.add(id); else selectedIds.delete(id);
+        renderInvRows();
+      }));
+      tbody.querySelectorAll("[data-inv-delta]").forEach((b) => b.addEventListener("click", async () => { const [id, d] = b.getAttribute("data-inv-delta").split(":"); try { await request(`/inventory/${id}`, { method: "PATCH", body: { stockDelta: Number(d) } }); selectTab("owner-inventory"); } catch (err) { toast(err.message, "error"); } }));
+      tbody.querySelectorAll("[data-inv-del]").forEach((b) => b.addEventListener("click", async () => { if (!confirm("Delete this inventory item?")) return; try { await request(`/inventory/${b.getAttribute("data-inv-del")}`, { method: "DELETE" }); selectTab("owner-inventory"); } catch (err) { toast(err.message, "error"); } }));
+    }
+
+    renderInvRows();
+
+    document.getElementById("invFilterSearch")?.addEventListener("input", (e) => { searchTerm = e.target.value; renderInvRows(); });
+    document.getElementById("invFilterStock")?.addEventListener("change", (e) => { filterStock = e.target.value; renderInvRows(); });
+    document.getElementById("invSelectAll")?.addEventListener("change", (e) => {
+      getFilteredInv().forEach((i) => { if (e.target.checked) selectedIds.add(String(i.id)); else selectedIds.delete(String(i.id)); });
+      renderInvRows();
+    });
+    document.getElementById("invClearSelBtn")?.addEventListener("click", () => { selectedIds.clear(); renderInvRows(); });
+    document.getElementById("invBulkDeleteBtn")?.addEventListener("click", async () => {
+      const ids = Array.from(selectedIds);
+      if (!ids.length || !confirm(`Delete ${ids.length} selected inventory item(s)?`)) return;
+      try {
+        const res = await request("/inventory/bulk-delete", { method: "POST", body: { ids } });
+        toast(res.message || `Deleted ${ids.length} item(s)`, "info");
+        selectTab("owner-inventory");
+      } catch (err) { toast(err.message, "error"); }
+    });
+    document.getElementById("addInvForm")?.addEventListener("submit", async (e) => { e.preventDefault(); try { await request("/inventory", { method: "POST", body: Object.fromEntries(new FormData(e.target).entries()) }); toast("Added", "success"); selectTab("owner-inventory"); } catch (err) { toast(err.message, "error"); } });
   }
 
   async function renderOwnerExpenses(el) {
-    const expenses = (await request("/expenses")).data || [], today = new Date().toISOString().slice(0, 10);
-    el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><span class="text-xs font-black uppercase tracking-wide text-slate-700">Expenses Bulk Excel</span>${renderExcelToolbar("expenses", "owner-expenses")}</div>
-      <form id="addExpenseForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
-        <input name="title" required placeholder="Expense Title *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-        <select name="category" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"><option value="cogs">COGS</option><option value="labor">Labor</option><option value="rent">Rent</option><option value="utility">Utility</option><option value="supplies">Supplies</option><option value="waste">Waste</option></select>
-        <input name="amount" type="number" step="0.01" min="0.01" required placeholder="Amount ($)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-        <input name="expenseDate" type="date" value="${today}" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
-        <button type="submit" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">+ Log Expense</button>
-      </form>
-      <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden"><table class="w-full text-sm text-left"><thead class="bg-slate-50 text-xs uppercase text-slate-500 font-extrabold"><tr><th class="px-5 py-3">Date</th><th class="px-5 py-3">Title</th><th class="px-5 py-3">Category</th><th class="px-5 py-3 text-right">Amount</th><th class="px-5 py-3 text-right">Action</th></tr></thead><tbody class="divide-y divide-slate-100">${expenses.map((ex) => `<tr><td class="px-5 py-3 text-xs font-mono">${String(ex.expenseDate).slice(0, 10)}</td><td class="px-5 py-3 font-bold">${escapeHtml(ex.title)}</td><td class="px-5 py-3 uppercase text-xs font-extrabold text-slate-500">${escapeHtml(ex.category)}</td><td class="px-5 py-3 text-right font-black text-rose-600">${money(ex.amount)}</td><td class="px-5 py-3 text-right"><button data-del-exp="${ex.id}" class="text-xs font-bold text-rose-500 hover:underline">Delete</button></td></tr>`).join("")}</tbody></table></div>`;
-    document.getElementById("addExpenseForm").addEventListener("submit", async (e) => { e.preventDefault(); try { await request("/expenses", { method: "POST", body: Object.fromEntries(new FormData(e.target).entries()) }); toast("Expense logged", "success"); selectTab("owner-expenses"); } catch (err) { toast(err.message, "error"); } });
-    el.querySelectorAll("[data-del-exp]").forEach((b) => b.addEventListener("click", async () => { try { await request(`/expenses/${b.getAttribute("data-del-exp")}`, { method: "DELETE" }); selectTab("owner-expenses"); } catch (err) { toast(err.message, "error"); } }));
+    const expenses = (await request("/expenses")).data || [];
+    const today = new Date().toISOString().slice(0, 10);
+    const selectedIds = new Set();
+    let searchTerm = "";
+    let filterCat = "all";
+    let filterFrom = "";
+    let filterTo = "";
+
+    el.innerHTML = `
+      <div class="space-y-5">
+        <div class="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm">
+          <span class="text-xs font-black uppercase tracking-wide text-slate-700">Expenses Bulk Excel</span>
+          ${renderExcelToolbar("expenses", "owner-expenses")}
+        </div>
+
+        <form id="addExpenseForm" class="bg-white rounded-3xl border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end shadow-sm">
+          <input name="title" required placeholder="Expense Title *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          <select name="category" class="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"><option value="cogs">COGS</option><option value="labor">Labor</option><option value="rent">Rent</option><option value="utility">Utility</option><option value="supplies">Supplies</option><option value="waste">Waste</option></select>
+          <input name="amount" type="number" step="0.01" min="0.01" required placeholder="Amount ($)" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          <input name="expenseDate" type="date" value="${today}" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+          <button type="submit" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs transition">+ Log Expense</button>
+        </form>
+
+        <!-- Filter & Bulk Select Toolbar -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 flex-1">
+            <div class="relative flex-1 min-w-[160px] max-w-xs">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="expFilterSearch" type="text" placeholder="Search expense title..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold focus:bg-white" />
+            </div>
+            <select id="expFilterCategory" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
+              <option value="all">All Categories</option>
+              <option value="cogs">COGS</option>
+              <option value="labor">Labor</option>
+              <option value="rent">Rent</option>
+              <option value="utility">Utility</option>
+              <option value="supplies">Supplies</option>
+              <option value="waste">Waste</option>
+            </select>
+            <input id="expFilterFrom" type="date" title="From Date" class="px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold" />
+            <input id="expFilterTo" type="date" title="To Date" class="px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold" />
+            <span id="expFilterCount" class="text-xs font-bold text-slate-500"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="expClearSelBtn" class="hidden px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Clear</button>
+            <button type="button" id="expBulkDeleteBtn" disabled class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span id="expBulkDeleteLabel">Delete Selected (0)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[660px] text-sm text-left">
+              <thead class="bg-slate-50 text-xs uppercase text-slate-500 font-extrabold">
+                <tr>
+                  <th class="px-4 py-3.5 w-10"><input type="checkbox" id="expSelectAll" class="w-4 h-4 rounded accent-orange-500 cursor-pointer" /></th>
+                  <th class="px-4 py-3.5">Date</th>
+                  <th class="px-4 py-3.5">Title</th>
+                  <th class="px-4 py-3.5">Category</th>
+                  <th class="px-4 py-3.5 text-right">Amount</th>
+                  <th class="px-5 py-3.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="expTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+
+    function getFilteredExpenses() {
+      const q = searchTerm.trim().toLowerCase();
+      return expenses.filter((ex) => {
+        const dStr = String(ex.expenseDate || "").slice(0, 10);
+        if (filterCat !== "all" && String(ex.category).toLowerCase() !== filterCat) return false;
+        if (filterFrom && dStr < filterFrom) return false;
+        if (filterTo && dStr > filterTo) return false;
+        if (q && !`${ex.title || ""} ${ex.notes || ""} ${ex.category || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function renderExpRows() {
+      const tbody = document.getElementById("expTableBody");
+      if (!tbody) return;
+      const filtered = getFilteredExpenses();
+      const filteredTotal = filtered.reduce((acc, row) => acc + Number(row.amount || 0), 0);
+
+      tbody.innerHTML = filtered.length === 0
+        ? `<tr><td colspan="6" class="px-5 py-10 text-center text-slate-400 font-semibold">${expenses.length === 0 ? "No operating expenses logged yet." : "No expenses match your filter."}</td></tr>`
+        : filtered.map((ex) => {
+            const isSel = selectedIds.has(String(ex.id));
+            return `
+              <tr class="${isSel ? "bg-orange-50/60" : "hover:bg-slate-50/70"} transition">
+                <td class="px-4 py-3.5"><input type="checkbox" data-sel-exp="${escapeHtml(ex.id)}" ${isSel ? "checked" : ""} class="w-4 h-4 rounded accent-orange-500 cursor-pointer" /></td>
+                <td class="px-4 py-3.5 text-xs font-mono">${String(ex.expenseDate).slice(0, 10)}</td>
+                <td class="px-4 py-3.5 font-bold">${escapeHtml(ex.title)}</td>
+                <td class="px-4 py-3.5 uppercase text-xs font-extrabold text-slate-500">${escapeHtml(ex.category)}</td>
+                <td class="px-4 py-3.5 text-right font-black text-rose-600">${money(ex.amount)}</td>
+                <td class="px-5 py-3.5 text-right"><button type="button" data-del-exp="${escapeHtml(ex.id)}" class="text-xs font-bold text-rose-500 hover:underline">Delete</button></td>
+              </tr>`;
+          }).join("");
+
+      const cnt = selectedIds.size;
+      const delBtn = document.getElementById("expBulkDeleteBtn");
+      const delLbl = document.getElementById("expBulkDeleteLabel");
+      const clrBtn = document.getElementById("expClearSelBtn");
+      const selAll = document.getElementById("expSelectAll");
+      const fc = document.getElementById("expFilterCount");
+      if (fc) fc.textContent = `Showing ${filtered.length} of ${expenses.length} (${money(filteredTotal)})`;
+      if (delBtn) delBtn.disabled = cnt === 0;
+      if (delLbl) delLbl.textContent = `Delete Selected (${cnt})`;
+      if (clrBtn) clrBtn.classList.toggle("hidden", cnt === 0);
+      if (selAll) {
+        const allVis = filtered.length > 0 && filtered.every((ex) => selectedIds.has(String(ex.id)));
+        const someVis = filtered.some((ex) => selectedIds.has(String(ex.id)));
+        selAll.checked = allVis;
+        selAll.indeterminate = someVis && !allVis;
+      }
+
+      tbody.querySelectorAll("[data-sel-exp]").forEach((cb) => cb.addEventListener("change", () => {
+        const id = String(cb.getAttribute("data-sel-exp"));
+        if (cb.checked) selectedIds.add(id); else selectedIds.delete(id);
+        renderExpRows();
+      }));
+      tbody.querySelectorAll("[data-del-exp]").forEach((b) => b.addEventListener("click", async () => { if (!confirm("Delete this expense?")) return; try { await request(`/expenses/${b.getAttribute("data-del-exp")}`, { method: "DELETE" }); selectTab("owner-expenses"); } catch (err) { toast(err.message, "error"); } }));
+    }
+
+    renderExpRows();
+
+    document.getElementById("expFilterSearch")?.addEventListener("input", (e) => { searchTerm = e.target.value; renderExpRows(); });
+    document.getElementById("expFilterCategory")?.addEventListener("change", (e) => { filterCat = e.target.value; renderExpRows(); });
+    document.getElementById("expFilterFrom")?.addEventListener("change", (e) => { filterFrom = e.target.value; renderExpRows(); });
+    document.getElementById("expFilterTo")?.addEventListener("change", (e) => { filterTo = e.target.value; renderExpRows(); });
+    document.getElementById("expSelectAll")?.addEventListener("change", (e) => {
+      getFilteredExpenses().forEach((ex) => { if (e.target.checked) selectedIds.add(String(ex.id)); else selectedIds.delete(String(ex.id)); });
+      renderExpRows();
+    });
+    document.getElementById("expClearSelBtn")?.addEventListener("click", () => { selectedIds.clear(); renderExpRows(); });
+    document.getElementById("expBulkDeleteBtn")?.addEventListener("click", async () => {
+      const ids = Array.from(selectedIds);
+      if (!ids.length || !confirm(`Delete ${ids.length} selected expense(s)?`)) return;
+      try {
+        const res = await request("/expenses/bulk-delete", { method: "POST", body: { ids } });
+        toast(res.message || `Deleted ${ids.length} expense(s)`, "info");
+        selectTab("owner-expenses");
+      } catch (err) { toast(err.message, "error"); }
+    });
+    document.getElementById("addExpenseForm")?.addEventListener("submit", async (e) => { e.preventDefault(); try { await request("/expenses", { method: "POST", body: Object.fromEntries(new FormData(e.target).entries()) }); toast("Expense logged", "success"); selectTab("owner-expenses"); } catch (err) { toast(err.message, "error"); } });
   }
 
   async function renderReservationsInbox(el) {
