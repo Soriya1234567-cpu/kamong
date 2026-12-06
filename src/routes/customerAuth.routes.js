@@ -1,4 +1,5 @@
 const express = require("express");
+const https = require("https");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
@@ -8,6 +9,102 @@ const { JWT_SECRET, authenticateCustomer } = require("../middleware/auth");
 
 const router = express.Router();
 
+// Lazily ensure customers.firebase_uid exists so Firebase works even before manual db:migrate
+let firebaseColEnsured = false;
+async function ensureFirebaseUidColumn() {
+  if (firebaseColEnsured) return;
+  try {
+    await pool.query(`ALTER TABLE customers ADD COLUMN IF NOT EXISTS firebase_uid VARCHAR(128) UNIQUE`);
+    firebaseColEnsured = true;
+  } catch (err) {
+    console.warn("[CustomerAuth] ensureFirebaseUidColumn warning:", err.message);
+  }
+}
+
+function getFirebaseClientConfig() {
+  const apiKey = String(process.env.FIREBASE_API_KEY || "").trim();
+  const authDomain = String(process.env.FIREBASE_AUTH_DOMAIN || "").trim();
+  const projectId = String(process.env.FIREBASE_PROJECT_ID || "").trim();
+  const appId = String(process.env.FIREBASE_APP_ID || "").trim();
+  const enabled = Boolean(apiKey && authDomain && projectId);
+  return {
+    enabled,
+    config: enabled ? { apiKey, authDomain, projectId, appId: appId || undefined } : null
+  };
+}
+
+// Fetch and cache Google's official Firebase public X.509 certificates over IPv4
+const FIREBASE_CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
+let cachedFirebaseCerts = null;
+let cachedFirebaseCertsExp = 0;
+
+function fetchHttpsJsonIpv4(urlStr) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(urlStr);
+    const req = https.request(
+      { hostname: u.hostname, port: 443, path: u.pathname + u.search, method: "GET", family: 4, timeout: 10000 },
+      (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          try {
+            resolve({
+              statusCode: res.statusCode,
+              cacheControl: String(res.headers["cache-control"] || ""),
+              json: JSON.parse(Buffer.concat(chunks).toString("utf8"))
+            });
+          } catch (e) {
+            reject(e);
+          }
+        });
+      }
+    );
+    req.on("timeout", () => req.destroy(new Error("Firebase certs fetch timeout")));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+async function getFirebasePublicCerts(forceRefresh = false) {
+  if (!forceRefresh && cachedFirebaseCerts && Date.now() < cachedFirebaseCertsExp) {
+    return cachedFirebaseCerts;
+  }
+  const resp = await fetchHttpsJsonIpv4(FIREBASE_CERTS_URL);
+  if (resp.statusCode !== 200 || !resp.json || typeof resp.json !== "object") {
+    throw new Error("Could not fetch Google Firebase public keys");
+  }
+  const m = resp.cacheControl.match(/max-age=(\d+)/i);
+  const ttlSec = m ? Math.max(300, parseInt(m[1], 10)) : 3600;
+  cachedFirebaseCerts = resp.json;
+  cachedFirebaseCertsExp = Date.now() + ttlSec * 1000;
+  return cachedFirebaseCerts;
+}
+
+async function verifyFirebaseIdToken(idToken, projectId) {
+  const decodedComplete = jwt.decode(idToken, { complete: true });
+  if (!decodedComplete || !decodedComplete.header || decodedComplete.header.alg !== "RS256" || !decodedComplete.header.kid) {
+    throw new Error("Invalid Firebase token format");
+  }
+  let certs = await getFirebasePublicCerts(false);
+  let cert = certs[decodedComplete.header.kid];
+  if (!cert) {
+    certs = await getFirebasePublicCerts(true);
+    cert = certs[decodedComplete.header.kid];
+  }
+  if (!cert) {
+    throw new Error("Unknown Firebase signing key");
+  }
+  const payload = jwt.verify(idToken, cert, {
+    algorithms: ["RS256"],
+    audience: projectId,
+    issuer: `https://securetoken.google.com/${projectId}`
+  });
+  if (!payload || !payload.sub) {
+    throw new Error("Invalid Firebase user subject");
+  }
+  return payload;
+}
+
 function signCustomerToken(c) {
   return jwt.sign({ id: c.id, type: "customer" }, JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || "30d"
@@ -16,7 +113,6 @@ function signCustomerToken(c) {
 
 /**
  * Normalize Cambodian and international mobile phone numbers to E.164 (+855...) format.
- * Examples: "012 345 678" -> "+85512345678", "+855 12-345-678" -> "+85512345678"
  */
 function normalizePhone(raw) {
   if (!raw) return "";
@@ -74,7 +170,7 @@ function formatCustomer(c) {
     email: c.email || "",
     phone: c.phone || "",
     avatarUrl: c.avatar_url || "",
-    hasGoogle: Boolean(c.google_id),
+    hasGoogle: Boolean(c.google_id || c.firebase_uid),
     address: c.address || "",
     sangkat: c.sangkat || "",
     locationNotes: c.location_notes || "",
@@ -83,14 +179,99 @@ function formatCustomer(c) {
   };
 }
 
-// GET /api/v1/customer-auth/config — Tells frontend whether Google Sign-In & SMS OTP are configured
+// GET /api/v1/customer-auth/config — Tells frontend which auth methods are configured (Firebase, Google, SMS OTP)
 router.get("/config", (_req, res) => {
+  const fb = getFirebaseClientConfig();
   const googleClientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
   return ok(res, {
+    firebaseEnabled: fb.enabled,
+    firebaseConfig: fb.config,
     googleClientId,
     googleEnabled: Boolean(googleClientId),
-    smsOtpEnabled: isTwilioEnabled()
+    smsOtpEnabled: fb.enabled || isTwilioEnabled()
   });
+});
+
+// POST /api/v1/customer-auth/firebase — Verify Firebase ID Token (Google, Phone SMS OTP, or Email via Firebase Auth)
+router.post("/firebase", async (req, res, next) => {
+  try {
+    const fb = getFirebaseClientConfig();
+    if (!fb.enabled) {
+      return fail(
+        res,
+        503,
+        "FIREBASE_NOT_CONFIGURED",
+        "Firebase Auth is not configured on this server (missing FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, or FIREBASE_PROJECT_ID)."
+      );
+    }
+    const idToken = String(req.body?.idToken || "").trim();
+    const overrideName = String(req.body?.name || "").trim();
+    if (!idToken) {
+      return fail(res, 400, "VALIDATION_ERROR", "Firebase idToken is required");
+    }
+
+    let payload;
+    try {
+      payload = await verifyFirebaseIdToken(idToken, fb.config.projectId);
+    } catch (verifyErr) {
+      return fail(res, 401, "INVALID_FIREBASE_TOKEN", `Firebase verification failed: ${verifyErr.message}`);
+    }
+
+    await ensureFirebaseUidColumn();
+
+    const firebaseUid = String(payload.sub);
+    const email = payload.email ? String(payload.email).trim().toLowerCase() : null;
+    const phone = payload.phone_number ? normalizePhone(payload.phone_number) : null;
+    const avatarUrl = String(payload.picture || "").trim();
+    const displayName =
+      overrideName ||
+      String(payload.name || "").trim() ||
+      (email ? email.split("@")[0] : "") ||
+      (phone ? `Guest ${phone.slice(-4)}` : "Kamong Customer");
+
+    // Find existing customer by firebase_uid, email, or phone
+    const { rows } = await pool.query(
+      `SELECT * FROM customers
+       WHERE firebase_uid = $1
+          OR ($2::text IS NOT NULL AND LOWER(email) = $2)
+          OR ($3::text IS NOT NULL AND phone = $3)
+       LIMIT 1`,
+      [firebaseUid, email, phone]
+    );
+    let customer = rows[0];
+
+    if (customer) {
+      const upd = await pool.query(
+        `UPDATE customers
+         SET firebase_uid = COALESCE(firebase_uid, $1),
+             email = COALESCE(email, $2),
+             phone = COALESCE(phone, $3),
+             name = CASE WHEN $4 <> '' AND (name IS NULL OR name = '' OR name LIKE 'Guest %') THEN $4 ELSE name END,
+             avatar_url = CASE WHEN $5 <> '' THEN $5 ELSE avatar_url END,
+             updated_at = NOW()
+         WHERE id = $6
+         RETURNING *`,
+        [firebaseUid, email, phone, displayName, avatarUrl, customer.id]
+      );
+      customer = upd.rows[0];
+    } else {
+      const ins = await pool.query(
+        `INSERT INTO customers (name, email, phone, firebase_uid, avatar_url)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING *`,
+        [displayName, email, phone, firebaseUid, avatarUrl]
+      );
+      customer = ins.rows[0];
+    }
+
+    return ok(
+      res,
+      { token: signCustomerToken(customer), customer: formatCustomer(customer) },
+      "Signed in with Firebase"
+    );
+  } catch (err) {
+    return next(err);
+  }
 });
 
 // POST /api/v1/customer-auth/register — Register with Mobile Phone (required) + optional Email + Password + Location
@@ -192,7 +373,7 @@ router.post("/login", async (req, res, next) => {
   }
 });
 
-// POST /api/v1/customer-auth/google — Real Google Identity Services ID Token verification
+// POST /api/v1/customer-auth/google — Legacy Google Identity Services ID Token verification (fallback)
 router.post("/google", async (req, res, next) => {
   try {
     const googleClientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
@@ -221,7 +402,6 @@ router.post("/google", async (req, res, next) => {
     const name = String(payload.name || email.split("@")[0]).trim();
     const avatarUrl = String(payload.picture || "");
 
-    // Find existing customer by google_id or email
     let { rows } = await pool.query(
       `SELECT * FROM customers WHERE google_id = $1 OR LOWER(email) = $2 LIMIT 1`,
       [googleId, email]
@@ -257,7 +437,7 @@ router.post("/google", async (req, res, next) => {
   }
 });
 
-// POST /api/v1/customer-auth/otp/request — Sends 6-digit SMS OTP via Twilio
+// POST /api/v1/customer-auth/otp/request — Sends 6-digit SMS OTP via Twilio (when Firebase Phone Auth is not active)
 router.post("/otp/request", async (req, res, next) => {
   try {
     if (!isTwilioEnabled()) {
@@ -265,7 +445,7 @@ router.post("/otp/request", async (req, res, next) => {
         res,
         503,
         "SMS_NOT_CONFIGURED",
-        "SMS OTP is not configured on this server yet. Please sign in with Mobile Phone + Password or Google."
+        "SMS OTP is not configured on this server yet. Configure Firebase Auth or sign in with Phone + Password."
       );
     }
 
@@ -291,7 +471,7 @@ router.post("/otp/request", async (req, res, next) => {
   }
 });
 
-// POST /api/v1/customer-auth/otp/verify — Verifies 6-digit SMS OTP and signs in / creates customer
+// POST /api/v1/customer-auth/otp/verify — Verifies 6-digit Twilio SMS OTP
 router.post("/otp/verify", async (req, res, next) => {
   try {
     const normPhone = normalizePhone(req.body?.phone);

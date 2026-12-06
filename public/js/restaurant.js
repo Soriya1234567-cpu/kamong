@@ -20,7 +20,10 @@
     fulfillmentType: "pickup",
     selectedTable: "",
     customer: null,
-    authConfig: { googleClientId: "", googleEnabled: false, smsOtpEnabled: false },
+    authConfig: { firebaseEnabled: false, firebaseConfig: null, googleClientId: "", googleEnabled: false, smsOtpEnabled: false },
+    firebaseReady: false,
+    firebaseConfirmation: null,
+    firebaseRecaptcha: null,
     googleRendered: false,
     deliveryLat: null,
     deliveryLng: null,
@@ -67,9 +70,96 @@
     try { state.authConfig = (await request("/customer-auth/config", { skipAuth: true })).data || state.authConfig; } catch (_e) {}
   }
 
+  function ensureFirebaseInitialized() {
+    if (!state.authConfig.firebaseEnabled || !state.authConfig.firebaseConfig) return false;
+    if (!window.firebase || typeof window.firebase.initializeApp !== "function") return false;
+    if (!state.firebaseReady) {
+      if (!window.firebase.apps || window.firebase.apps.length === 0) {
+        window.firebase.initializeApp(state.authConfig.firebaseConfig);
+      }
+      state.firebaseReady = true;
+    }
+    return true;
+  }
+
+  function normalizeClientPhone(raw) {
+    let cleaned = String(raw || "").replace(/[\s().-]+/g, "").trim();
+    if (!cleaned) return "";
+    if (cleaned.startsWith("00")) cleaned = "+" + cleaned.slice(2);
+    if (cleaned.startsWith("0") && cleaned.length >= 8 && cleaned.length <= 10) cleaned = "+855" + cleaned.slice(1);
+    else if (/^855[0-9]{7,9}$/.test(cleaned)) cleaned = "+" + cleaned;
+    else if (/^[1-9][0-9]{7,14}$/.test(cleaned)) cleaned = "+" + cleaned;
+    return cleaned;
+  }
+
+  async function completeFirebaseLogin(fbUser, overrideName = "") {
+    const idToken = await fbUser.getIdToken(true);
+    const res = await request("/customer-auth/firebase", {
+      method: "POST",
+      skipAuth: true,
+      body: { idToken, name: overrideName }
+    });
+    setCustomerToken(res.data.token);
+    state.customer = res.data.customer;
+    setStoredCustomer(res.data.customer);
+    prefillCartCustomerFields();
+    updateCustomerAuthUI();
+    closeCustomerAuthModal();
+    toast(`Signed in as ${state.customer.name}`, "success");
+  }
+
+  async function signInWithFirebaseGoogle() {
+    if (!ensureFirebaseInitialized()) {
+      return toast("Firebase SDK is still loading. Please try again.", "warning");
+    }
+    try {
+      const provider = new window.firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      const cred = await window.firebase.auth().signInWithPopup(provider);
+      await completeFirebaseLogin(cred.user);
+    } catch (err) {
+      if (err && err.code === "auth/popup-blocked") {
+        toast("Popup was blocked by browser — redirecting to Google Sign-In...", "info");
+        const provider = new window.firebase.auth.GoogleAuthProvider();
+        await window.firebase.auth().signInWithRedirect(provider);
+      } else if (err && err.code !== "auth/popup-closed-by-user") {
+        toast(err.message || "Firebase Google Sign-In failed", "error");
+      }
+    }
+  }
+
+  async function handlePendingFirebaseRedirect() {
+    if (!ensureFirebaseInitialized()) return;
+    try {
+      const res = await window.firebase.auth().getRedirectResult();
+      if (res && res.user) {
+        await completeFirebaseLogin(res.user);
+      }
+    } catch (err) {
+      if (err && err.message) toast(err.message, "error");
+    }
+  }
+
   function initGoogleButtonIfReady() {
     const slot = document.getElementById("googleSignInBtnSlot"), note = document.getElementById("googleNotConfiguredNote");
     if (!slot || !note) return;
+
+    // Priority 1: Firebase Auth Google Sign-In
+    if (state.authConfig.firebaseEnabled) {
+      note.classList.add("hidden");
+      if (!document.getElementById("firebaseGoogleSignInBtn")) {
+        slot.innerHTML = `
+          <button type="button" id="firebaseGoogleSignInBtn" class="w-full py-3 px-4 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-extrabold text-sm inline-flex items-center justify-center gap-2.5 shadow-sm transition">
+            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.28 14.29A7.19 7.19 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"/><path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"/></svg>
+            <span>Continue with Google</span>
+          </button>`;
+        document.getElementById("firebaseGoogleSignInBtn")?.addEventListener("click", signInWithFirebaseGoogle);
+      }
+      ensureFirebaseInitialized();
+      return;
+    }
+
+    // Priority 2: Legacy Google Identity Services fallback
     if (!state.authConfig.googleEnabled) { slot.innerHTML = ""; note.classList.remove("hidden"); return; }
     note.classList.add("hidden");
     if (state.googleRendered) return;
@@ -559,6 +649,7 @@
     document.getElementById("mobileCustomerAccountBtn")?.addEventListener("click", () => { document.getElementById("mobileNavPanel").classList.add("hidden"); state.customer ? openCustomerProfile() : openCustomerAuthModal("login"); });
     document.getElementById("cartOpenCustomerAuthBtn")?.addEventListener("click", () => openCustomerAuthModal("login"));
     document.getElementById("closeCustAuthBtn")?.addEventListener("click", closeCustomerAuthModal);
+    document.getElementById("customerAuthModal")?.addEventListener("click", (e) => { if (e.target && e.target.id === "customerAuthModal") closeCustomerAuthModal(); });
     document.getElementById("custTabLogin")?.addEventListener("click", () => switchCustAuthTab("login"));
     document.getElementById("custTabOtp")?.addEventListener("click", () => switchCustAuthTab("otp"));
     document.getElementById("custTabRegister")?.addEventListener("click", () => switchCustAuthTab("register"));
@@ -571,11 +662,37 @@
     });
     document.getElementById("custOtpRequestForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      try { const res = await request("/customer-auth/otp/request", { method: "POST", skipAuth: true, body: { phone: document.getElementById("otpPhoneInput").value.trim() } }); toast(res.message, "success"); document.getElementById("custOtpVerifyForm").classList.remove("hidden"); } catch (err) { toast(err.message, "error"); }
+      const rawPhone = document.getElementById("otpPhoneInput").value.trim();
+      if (state.authConfig.firebaseEnabled && ensureFirebaseInitialized()) {
+        const phoneE164 = normalizeClientPhone(rawPhone);
+        if (!phoneE164 || phoneE164.length < 10) return toast("Enter a valid phone number (e.g. 012 345 678)", "warning");
+        try {
+          if (!state.firebaseRecaptcha) {
+            state.firebaseRecaptcha = new window.firebase.auth.RecaptchaVerifier("firebaseRecaptchaContainer", { size: "invisible" });
+          }
+          state.firebaseConfirmation = await window.firebase.auth().signInWithPhoneNumber(phoneE164, state.firebaseRecaptcha);
+          toast(`SMS code sent to ${phoneE164}`, "success");
+          document.getElementById("custOtpVerifyForm").classList.remove("hidden");
+        } catch (err) {
+          if (state.firebaseRecaptcha) { try { state.firebaseRecaptcha.clear(); } catch (_) {} state.firebaseRecaptcha = null; }
+          toast(err.message || "Failed to send Firebase SMS OTP", "error");
+        }
+        return;
+      }
+      try { const res = await request("/customer-auth/otp/request", { method: "POST", skipAuth: true, body: { phone: rawPhone } }); toast(res.message, "success"); document.getElementById("custOtpVerifyForm").classList.remove("hidden"); } catch (err) { toast(err.message, "error"); }
     });
     document.getElementById("custOtpVerifyForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const fd = Object.fromEntries(new FormData(e.target).entries()); fd.phone = document.getElementById("otpPhoneInput").value.trim();
+      const fd = Object.fromEntries(new FormData(e.target).entries());
+      if (state.authConfig.firebaseEnabled && state.firebaseConfirmation) {
+        try {
+          const cred = await state.firebaseConfirmation.confirm(String(fd.code || "").trim());
+          state.firebaseConfirmation = null;
+          await completeFirebaseLogin(cred.user, fd.name || "");
+        } catch (err) { toast(err.message || "Invalid SMS verification code", "error"); }
+        return;
+      }
+      fd.phone = document.getElementById("otpPhoneInput").value.trim();
       try { const res = await request("/customer-auth/otp/verify", { method: "POST", skipAuth: true, body: fd }); setCustomerToken(res.data.token); state.customer = res.data.customer; setStoredCustomer(res.data.customer); prefillCartCustomerFields(); updateCustomerAuthUI(); closeCustomerAuthModal(); toast(`Welcome, ${state.customer.name}`, "success"); } catch (err) { toast(err.message, "error"); }
     });
     document.getElementById("regUseGpsBtn")?.addEventListener("click", () => requestGpsLocation((lat, lng) => { document.getElementById("regLatInput").value = lat; document.getElementById("regLngInput").value = lng; }));

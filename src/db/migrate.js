@@ -38,6 +38,9 @@ async function migrate() {
         CHECK (status IN ('pending', 'active', 'rejected', 'expired', 'cancelled'));
     `);
     await client.query(`
+      ALTER TABLE customers ADD COLUMN IF NOT EXISTS firebase_uid VARCHAR(128) UNIQUE;
+    `);
+    await client.query(`
       ALTER TABLE customers ALTER COLUMN email DROP NOT NULL;
       ALTER TABLE customers ALTER COLUMN phone DROP NOT NULL;
       ALTER TABLE customers ALTER COLUMN password_hash DROP NOT NULL;

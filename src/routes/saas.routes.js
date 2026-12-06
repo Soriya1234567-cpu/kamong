@@ -625,14 +625,6 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
     const sub = rows[0];
     const botCfg = getBotConfig();
 
-    pool.query(`SELECT name, slug FROM restaurants WHERE id = $1`, [req.user.restaurantId])
-      .then((rRes) => notifyPendingCheckoutToTelegram({
-        subscription: sub,
-        restaurant: rRes.rows[0] || { name: "Restaurant" },
-        planName: plan.name
-      }))
-      .catch((e) => console.warn("[Telegram Checkout Notify Error]:", e.code || e.message));
-
     return ok(
       res,
       {
@@ -679,14 +671,45 @@ router.post("/subscriptions/initiate", authenticate, authorize("owner"), async (
 router.get("/subscriptions/:id/status", authenticate, authorize("owner"), async (req, res, next) => {
   try {
     const { rows } = await pool.query(
-      `SELECT s.id, s.status, s.verified_by, s.starts_at, s.ends_at, r.slug AS restaurant_slug
+      `SELECT s.id, s.status, s.verified_by, s.starts_at, s.ends_at, s.khqr_md5, s.billing_months, s.promo_code, r.slug AS restaurant_slug
        FROM subscriptions s
        JOIN restaurants r ON r.id = s.restaurant_id
        WHERE s.id = $1 AND s.restaurant_id = $2`,
       [req.params.id, req.user.restaurantId]
     );
-    const sub = rows[0];
+    let sub = rows[0];
     if (!sub) return fail(res, 404, "NOT_FOUND", "Subscription invoice not found");
+
+    // Optional Bakong Open API check (runs silently only if BAKONG_API_TOKEN is configured)
+    if (sub.status === "pending" && sub.khqr_md5 && String(process.env.BAKONG_API_TOKEN || "").trim()) {
+      try {
+        const check = await verifyBakongTransactionByMd5(sub.khqr_md5);
+        if (check.enabled && check.paid) {
+          const days = (sub.billing_months || 1) * 30;
+          const txHash = check.transaction?.hash || sub.khqr_md5;
+          await withTransaction(async (client) => {
+            await client.query(
+              `UPDATE subscriptions SET status = 'cancelled', updated_at = NOW() WHERE restaurant_id = $1 AND status = 'active' AND id <> $2`,
+              [req.user.restaurantId, sub.id]
+            );
+            const up = await client.query(
+              `UPDATE subscriptions SET status = 'active', verified_by = 'bakong_open_api', bakong_tx_hash = $1, starts_at = NOW(), ends_at = NOW() + ($2 || ' days')::interval, updated_at = NOW() WHERE id = $3 AND status = 'pending' RETURNING *`,
+              [txHash, String(days), sub.id]
+            );
+            if (up.rows[0]) {
+              sub = { ...sub, status: "active", verified_by: "bakong_open_api", starts_at: up.rows[0].starts_at, ends_at: up.rows[0].ends_at };
+              if (sub.promo_code) {
+                await client.query(`UPDATE promo_codes SET used_count = used_count + 1, updated_at = NOW() WHERE UPPER(code) = UPPER($1)`, [sub.promo_code]);
+                await client.query(`UPDATE restaurants SET has_used_promo = TRUE, updated_at = NOW() WHERE id = $1`, [req.user.restaurantId]);
+              }
+            }
+          });
+        }
+      } catch (_bakongErr) {
+        // Keep Bakong strictly optional — never block status polling if Bakong returns 403/timeout
+      }
+    }
+
     return ok(res, {
       id: sub.id,
       status: sub.status,

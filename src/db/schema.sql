@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS customers (
     email VARCHAR(160) UNIQUE,
     phone VARCHAR(40) UNIQUE,
     google_id VARCHAR(120) UNIQUE,
+    firebase_uid VARCHAR(128) UNIQUE,
     avatar_url TEXT,
     password_hash TEXT,
     address TEXT DEFAULT '',

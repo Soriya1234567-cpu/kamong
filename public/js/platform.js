@@ -135,6 +135,7 @@
     const m = document.getElementById("onboardingModal");
     m.classList.remove("hidden");
     m.classList.add("flex");
+    document.body.classList.add("overflow-hidden");
     refreshIcons();
   }
 
@@ -143,6 +144,7 @@
     const m = document.getElementById("onboardingModal");
     m.classList.add("hidden");
     m.classList.remove("flex");
+    document.body.classList.remove("overflow-hidden");
   }
 
   function renderOnboardPromoSummary() {
@@ -158,11 +160,11 @@
       if (p.isFree) {
         lbl.innerHTML = `${escapeHtml(plan.displayName)} — <span class="line-through text-slate-400">${money(p.originalUsd)}</span> <span class="text-emerald-700 font-black">$0.00 (${escapeHtml(t("promo_free_badge"))})</span>`;
         if (btnLbl) btnLbl.textContent = t("promo_activate_free_btn");
-        if (btn) btn.className = "w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition";
+        if (btn) btn.className = "flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition";
       } else {
         lbl.innerHTML = `${escapeHtml(plan.displayName)} — <span class="line-through text-slate-400">${money(p.originalUsd)}</span> <span class="text-emerald-700 font-black">${money(p.finalUsd)} (${khr(p.finalKhr)})</span>`;
         if (btnLbl) btnLbl.textContent = t("onb_continue_pay");
-        if (btn) btn.className = "w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition";
+        if (btn) btn.className = "flex-1 py-3 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition";
       }
       if (badge) {
         badge.classList.remove("hidden");
@@ -184,7 +186,7 @@
       lbl.textContent = `${plan.displayName} — ${money(plan.priceMonthly)} ${t("saas_per_month")} (${khr(plan.priceKhr)})`;
       if (badge) badge.classList.add("hidden");
       if (btnLbl) btnLbl.textContent = t("onb_continue_pay");
-      if (btn) btn.className = "w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition";
+      if (btn) btn.className = "flex-1 py-3 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition";
     }
   }
 
@@ -322,7 +324,14 @@
       document.getElementById("mobileNavPanel").classList.toggle("hidden");
     });
 
-    document.getElementById("closeOnboardingBtn")?.addEventListener("click", closeOnboarding);
+    document.querySelectorAll("[data-close-onboarding]").forEach((btn) => btn.addEventListener("click", closeOnboarding));
+    document.getElementById("onboardingModal")?.addEventListener("click", (e) => {
+      if (e.target && e.target.id === "onboardingModal") closeOnboarding();
+    });
+    document.addEventListener("keydown", (e) => {
+      const m = document.getElementById("onboardingModal");
+      if (e.key === "Escape" && m && !m.classList.contains("hidden")) closeOnboarding();
+    });
 
     document.getElementById("onboardApplyPromoBtn")?.addEventListener("click", applyOnboardPromo);
 

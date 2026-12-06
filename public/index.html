@@ -282,104 +282,136 @@
     </div>
   </footer>
 
-  <!-- ==================== REGISTER & BAKONG KHQR PAYMENT MODAL ==================== -->
-  <div id="onboardingModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5 my-8">
-      <div class="flex items-center justify-between">
-        <div>
-          <span class="text-xs font-extrabold text-orange-600 uppercase" data-i18n="onb_kicker">Kamong Restaurant Onboarding</span>
-          <h2 class="text-xl font-extrabold text-slate-900" data-i18n="onb_title">Register & Subscribe</h2>
+  <!-- ==================== REGISTER & SUBSCRIPTION PAYMENT MODAL ==================== -->
+  <div id="onboardingModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-4">
+    <div id="onboardingDialog" class="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- Sticky Header (Never scrolls off screen) -->
+      <div class="shrink-0 flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-slate-100 bg-white">
+        <div class="min-w-0">
+          <span class="text-[11px] font-extrabold text-orange-600 uppercase" data-i18n="onb_kicker">Kamong Restaurant Onboarding</span>
+          <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 truncate" data-i18n="onb_title">Register & Subscribe</h2>
         </div>
-        <button id="closeOnboardingBtn" class="p-2 rounded-xl hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+        <button type="button" id="closeOnboardingBtn" data-close-onboarding aria-label="Close modal" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 shrink-0 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
       </div>
 
-      <!-- Step 1: Register Restaurant + Owner -->
-      <form id="onboardStep1Form" class="space-y-3">
-        <div class="bg-slate-100 border border-slate-200 rounded-2xl p-3 text-xs font-bold text-slate-800 flex items-center gap-2">
-          <i data-lucide="shield-check" class="w-4 h-4 text-orange-600 shrink-0"></i>
-          <span id="onboardSelectedPlanLabel">-</span>
-        </div>
-        <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_rest_name">Restaurant Name *</label><input name="restaurantName" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-        <div class="grid sm:grid-cols-2 gap-3">
-          <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_owner_name">Owner Full Name *</label><input name="ownerName" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-          <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_phone">Phone Number *</label><input name="phone" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" placeholder="+855 12 ..." /></div>
-        </div>
-        <div class="grid sm:grid-cols-2 gap-3">
-          <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_email">Owner Login Email *</label><input name="email" type="email" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-          <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_password">Password *</label><input name="password" type="password" minlength="6" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
-        </div>
-        <div><label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_address">Restaurant Address</label><input name="address" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" placeholder="Phnom Penh, Cambodia" /></div>
-
-        <!-- Promo Code Box (1st Month Discount) -->
-        <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 space-y-2">
-          <label class="block text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
-            <i data-lucide="tag" class="w-3.5 h-3.5 text-orange-600"></i>
-            <span data-i18n="promo_label">Have a Promo Code? (1st Month Discount)</span>
-          </label>
-          <div class="flex gap-2">
-            <input type="text" id="onboardPromoInput" data-i18n-placeholder="promo_placeholder" placeholder="Enter promo code (e.g. KAMONG)" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono uppercase font-bold focus:outline-none focus:border-orange-500" />
-            <button type="button" id="onboardApplyPromoBtn" data-i18n="promo_apply" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-extrabold transition">Apply</button>
+      <!-- Scrollable Body -->
+      <div class="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
+        <!-- Step 1: Register Restaurant + Owner -->
+        <form id="onboardStep1Form" class="space-y-3">
+          <div class="bg-slate-100 border border-slate-200 rounded-2xl p-3 text-xs font-bold text-slate-800 flex items-center gap-2">
+            <i data-lucide="shield-check" class="w-4 h-4 text-orange-600 shrink-0"></i>
+            <span id="onboardSelectedPlanLabel" class="truncate">-</span>
           </div>
-          <div id="onboardPromoBadge" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900 flex items-center justify-between gap-2"></div>
-        </div>
-
-        <button type="submit" id="onboardStep1SubmitBtn" class="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition">
-          <span id="onboardStep1SubmitLabel" data-i18n="onb_continue_pay">Continue to Bakong KHQR Payment</span>
-          <i data-lucide="arrow-right" class="w-4 h-4"></i>
-        </button>
-      </form>
-
-      <!-- Step 2: Real Bakong KHQR Payment Verification -->
-      <div id="onboardStep2Box" class="hidden space-y-4">
-        <div class="rounded-3xl border border-slate-200 overflow-hidden text-center shadow-sm">
-          <div class="khqr-red text-white py-2.5 px-4 flex items-center justify-between">
-            <span class="font-black text-sm">KHQR • ABA BANK</span>
-            <div class="inline-flex rounded-lg bg-black/20 p-0.5 text-[11px] font-extrabold">
-              <button type="button" data-onboard-curr="USD" class="onboard-curr-btn px-2 py-0.5 rounded bg-white text-rose-600">USD</button>
-              <button type="button" data-onboard-curr="KHR" class="onboard-curr-btn px-2 py-0.5 rounded text-white">KHR</button>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_rest_name">Restaurant Name *</label>
+            <input name="restaurantName" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_owner_name">Owner Full Name *</label>
+              <input name="ownerName" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_phone">Phone Number *</label>
+              <input name="phone" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" placeholder="+855 12 ..." />
             </div>
           </div>
-          <div class="p-4 bg-white space-y-2.5">
-            <div class="text-xs font-bold text-slate-500" id="onboardMerchantLabel">MUT SORIYA (Phnom Penh)</div>
-            <div id="checkoutOriginalPriceLine" class="hidden text-xs font-bold text-slate-400 line-through"></div>
-            <div class="text-3xl font-black text-slate-900" id="checkoutAmountDisplay">-</div>
-            <div id="checkoutPromoPill" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold"></div>
-            <div class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5" data-i18n="onb_exact_notice"></div>
-            <div id="onboardKhqrImgWrap" class="w-48 h-48 mx-auto rounded-2xl border border-slate-200 p-2 bg-white flex items-center justify-center">
-              <span class="text-xs text-slate-400 font-bold">Loading...</span>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_email">Owner Login Email *</label>
+              <input name="email" type="email" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
             </div>
-            <div class="text-[11px] font-mono text-slate-600" id="onboardBakongIdLabel"></div>
-            <a id="onboardAbaPayLinkBtn" href="#" target="_blank" class="hidden w-full py-2.5 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 transition shadow-sm">
-              <i data-lucide="smartphone" class="w-4 h-4"></i>
-              <span data-i18n="onb_pay_aba_link">Pay Directly in ABA Mobile</span>
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-            </a>
-            <div id="onboardVerifyStatus" class="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center justify-center gap-2">
-              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
-              <span data-i18n="onb_status_pending"></span>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_password">Password *</label>
+              <input name="password" type="password" minlength="6" required class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
             </div>
           </div>
-        </div>
-
-        <button type="button" id="checkBakongNowBtn" class="hidden w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs inline-flex items-center justify-center gap-2">
-          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-          <span data-i18n="onb_check_bakong">I Paid — Verify with Bakong Now</span>
-        </button>
-
-        <form id="onboardReceiptForm" class="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
-          <div class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-            <i data-lucide="upload" class="w-4 h-4 text-orange-600"></i>
-            <span data-i18n="onb_upload_title">Upload Bakong Transfer Receipt Slip</span>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="onb_address">Restaurant Address</label>
+            <input name="address" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" placeholder="Phnom Penh, Cambodia" />
           </div>
-          <p class="text-[11px] text-slate-500" data-i18n="onb_upload_desc"></p>
-          <input type="file" name="receipt" accept="image/jpeg,image/png,image/webp" required class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-900 file:text-white file:font-bold" />
-          <input type="text" name="paymentNotes" data-i18n-placeholder="onb_upload_note_ph" placeholder="Optional note" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
-          <button type="submit" data-i18n="onb_upload_btn" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs transition">Submit Receipt for Verification</button>
+
+          <!-- Promo Code Box (1st Month Discount) -->
+          <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+            <label class="block text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="tag" class="w-3.5 h-3.5 text-orange-600"></i>
+              <span data-i18n="promo_label">Have a Promo Code? (1st Month Discount)</span>
+            </label>
+            <div class="flex gap-2">
+              <input type="text" id="onboardPromoInput" data-i18n-placeholder="promo_placeholder" placeholder="Enter promo code (e.g. KAMONG)" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono uppercase font-bold focus:outline-none focus:border-orange-500" />
+              <button type="button" id="onboardApplyPromoBtn" data-i18n="promo_apply" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-orange-600 text-white text-xs font-extrabold shrink-0 transition">Apply</button>
+            </div>
+            <div id="onboardPromoBadge" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900 flex items-center justify-between gap-2"></div>
+          </div>
+
+          <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+            <button type="button" data-close-onboarding class="sm:w-32 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-sm transition">
+              Cancel
+            </button>
+            <button type="submit" id="onboardStep1SubmitBtn" class="flex-1 py-3 rounded-2xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 transition">
+              <span id="onboardStep1SubmitLabel" data-i18n="onb_continue_pay">Continue to Payment</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
         </form>
 
-        <a href="/dashboard.html" data-i18n="onb_go_dashboard" class="block text-center text-xs font-bold text-slate-500 hover:text-slate-900">
-          Open Owner Dashboard to check payment status
-        </a>
+        <!-- Step 2: KHQR Payment & Receipt Upload -->
+        <div id="onboardStep2Box" class="hidden space-y-4">
+          <div class="rounded-3xl border border-slate-200 overflow-hidden text-center shadow-sm">
+            <div class="khqr-red text-white py-2.5 px-4 flex items-center justify-between">
+              <span class="font-black text-sm">KHQR • ABA BANK</span>
+              <div class="inline-flex rounded-lg bg-black/20 p-0.5 text-[11px] font-extrabold">
+                <button type="button" data-onboard-curr="USD" class="onboard-curr-btn px-2 py-0.5 rounded bg-white text-rose-600">USD</button>
+                <button type="button" data-onboard-curr="KHR" class="onboard-curr-btn px-2 py-0.5 rounded text-white">KHR</button>
+              </div>
+            </div>
+            <div class="p-4 bg-white space-y-2.5">
+              <div class="text-xs font-bold text-slate-500" id="onboardMerchantLabel">MUT SORIYA (Phnom Penh)</div>
+              <div id="checkoutOriginalPriceLine" class="hidden text-xs font-bold text-slate-400 line-through"></div>
+              <div class="text-3xl font-black text-slate-900" id="checkoutAmountDisplay">-</div>
+              <div id="checkoutPromoPill" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold"></div>
+              <div class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5" data-i18n="onb_exact_notice"></div>
+              <div id="onboardKhqrImgWrap" class="w-44 h-44 mx-auto rounded-2xl border border-slate-200 p-2 bg-white flex items-center justify-center">
+                <span class="text-xs text-slate-400 font-bold">Loading...</span>
+              </div>
+              <div class="text-[11px] font-mono text-slate-600" id="onboardBakongIdLabel"></div>
+              <a id="onboardAbaPayLinkBtn" href="#" target="_blank" class="hidden w-full py-2.5 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 transition shadow-sm">
+                <i data-lucide="smartphone" class="w-4 h-4"></i>
+                <span data-i18n="onb_pay_aba_link">Pay Directly in ABA Mobile</span>
+                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              </a>
+              <div id="onboardVerifyStatus" class="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center justify-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping shrink-0"></span>
+                <span data-i18n="onb_status_pending"></span>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" id="checkBakongNowBtn" class="hidden w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs inline-flex items-center justify-center gap-2">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+            <span data-i18n="onb_check_bakong">I Paid — Verify with Bakong Now</span>
+          </button>
+
+          <form id="onboardReceiptForm" class="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
+            <div class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+              <i data-lucide="upload" class="w-4 h-4 text-orange-600"></i>
+              <span data-i18n="onb_upload_title">Upload Transfer Receipt Slip</span>
+            </div>
+            <p class="text-[11px] text-slate-500" data-i18n="onb_upload_desc"></p>
+            <input type="file" name="receipt" accept="image/jpeg,image/png,image/webp" required class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-900 file:text-white file:font-bold" />
+            <input type="text" name="paymentNotes" data-i18n-placeholder="onb_upload_note_ph" placeholder="Optional note" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white" />
+            <button type="submit" data-i18n="onb_upload_btn" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-orange-600 text-white font-extrabold text-xs transition">Submit Receipt for Verification</button>
+          </form>
+
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <button type="button" data-close-onboarding class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold transition">Cancel / Close</button>
+            <a href="/dashboard.html" data-i18n="onb_go_dashboard" class="text-xs font-bold text-slate-500 hover:text-slate-900 underline">
+              Open Owner Dashboard
+            </a>
+          </div>
+        </div>
       </div>
     </div>
   </div>
